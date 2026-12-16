@@ -1,13 +1,13 @@
 'use strict'
-const $=q=>document.querySelector(q),c=$('canvas'),g=c.getContext('2d'),key='wc0011',modal=$('dialog')
-const base={at:'東京',goal:'大阪',turn:0,hits:0,roll:0,to:'',index:0,fix:0,speed:1,sound:1,quality:1,zoom:1,ride:'陸'}
+const $=q=>document.querySelector(q),c=$('canvas'),g=c.getContext('2d'),key='wc002',modal=$('dialog')
+const base={cash:10000,owned:{},stop:null,at:'東京',goal:'大阪',turn:0,hits:0,roll:0,to:'',index:0,fix:0,speed:1,sound:1,quality:1,zoom:1,ride:'陸'}
 let s={...base},x=140,y=-35,z=100,w,h,min,selected,opts,d,busy=false,timer,token,skip=false,audio,warning='',avoid=0
 const earth=new Image(),jp=new Image(),atlas=new Image()
 earth.src='earth.webp';jp.src='jp.webp';atlas.src='atlas.webp'
 for(let img of [earth,jp,atlas]){img.onload=()=>draw();img.onerror=()=>msg('画像を読み込めません')}
 function msg(t,ms=2400){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',ms)}
 function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{warning='保存不可';msg('保存できません。設定から書き出せます')}}
-function valid(a){return a&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
+function valid(a){return a&&moneyOK(a)&&["at","to","goal"].every(k=>typeof a[k]==="string")&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
 try{let a=JSON.parse(localStorage.getItem(key));if(a){if(!valid(a))throw Error();s=a}}catch{msg('保存状態を読めません。初期位置から開始')}
 function clamp(v,l,u){return Math.max(l,Math.min(u,v))}
 function at(id){return nodes[id]}
@@ -81,7 +81,7 @@ function sorted(){return [...opts.keys()].sort((a,b)=>d[a]-d[b]||Number(at(b).ci
 function refresh(){
  d=distances(s.goal);opts=routes(s.at,s.roll);selected=opts.get(s.to)?.[s.index]
  let p=at(s.at),q=at(s.goal),arrow='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(q.y-p.y,dx(q.x-p.x))*4/Math.PI)+8)%8]
- $('#time').innerHTML='<small>現代 ・ 到着 '+s.hits+'回</small>'+ (1+Math.floor(s.turn/12))+'年 '+(1+s.turn%12)+'月'
+ let month=s.turn-(s.stop?1:0);$('#time').innerHTML=(1+Math.floor(month/12))+'年 '+(1+month%12)+'月 ・ 資産 ▸<small>'+yen(s.cash)+'</small>'
  $('#goal').innerHTML='<small>目的地　'+arrow+' あと '+d[s.at]+'マス</small>'+s.goal
  $('#pin').innerHTML='<small>現在地 ・ '+({陸:'鉄道',空:'空路',海:'海路'})[s.ride]+'</small>'+s.at
  $('#tip').textContent=selected?s.to+'　'+[...new Set(selected.slice(1).map((v,i)=>mode(selected[i],v)))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?s.roll+' の目　黄色の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
@@ -111,7 +111,7 @@ async function move(){
  token=null;s.turn++;if(path){s.at=path.at(-1);s.ride=mode(path.at(-2),s.at)}
  let hit=s.at===s.goal
  if(hit){s.hits++;let dest=cities.filter(id=>d[id]>=10&&d[id]<=30);s.goal=dest[Math.floor(Math.random()*dest.length)]||cities.find(id=>id!==s.at)}
- s.roll=0;s.to='';s.index=0;refresh();save();focus(s.at,s.zoom?autoScale(s.at):z)
+ credit(hit);s.roll=0;s.to='';s.index=0;refresh();save();focus(s.at,s.zoom?autoScale(s.at):z)
  if(hit){
   tone(659,.35);let prev=-1
   await anim(1330,t=>{let j=Math.floor(t*11);if(j!==prev){prev=j;msg(s.at+' 到着！　'+(t<.8?'次は '+cities[(j*7+s.turn)%cities.length]:'🚩 '+s.goal))}})
@@ -128,31 +128,31 @@ $('#action').onclick=async()=>{
  await anim(820,t=>{let k=Math.pow(1-Math.min(t/.83,1),1.5);$('#cube').style.transform='translateY('+(-70*Math.abs(Math.sin(t*Math.PI*2))*(1-t))+'px) rotateY('+(k*720-b)+'deg) rotateX('+(k*720-a)+'deg)'})
  $('#roll').hidden=true;refresh();if(s.zoom)fit([s.at,...opts.keys()]);else focus(s.at,z)
  tone(opts.has(s.goal)?990:520,.23);if(opts.has(s.goal))msg('目的地にぴったり行ける！')
- }else await move()}finally{lock(false)}
+ }else await move()}finally{lock(false);if(s.stop)stopPanel()}
 }
 $('#alt').onclick=()=>{s.index=(s.index+1)%opts.get(s.to).length;refresh();fit(selected);save()}
-function panel(t,html){closeFan();$('#title').textContent=t;$('#body').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
-$('#close').onclick=()=>modal.close()
-$('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?mode(p[i-1],a)+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
+function panel(t,html){$("#close").textContent="閉じる";closeFan();$('#title').textContent=t;$('#body').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
+$('#close').onclick=finish;$('#time').onclick=account;modal.oncancel=e=>{e.preventDefault();finish()}
+$('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+(nodes[id].city?' ・物件':' ・青')+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?mode(p[i-1],a)+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
 $('#help').onclick=()=>{
  let best=sorted()[0],city=sorted().find(id=>at(id).city&&id!==best)
- panel('作戦会議','<p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'黄色のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V001.1 現代・移動試作　物件購入は次期版</small>')
+ panel('作戦会議','<p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'黄色のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V002 現代・移動試作　物件購入は次期版</small>')
  $('#suggest').onclick=()=>{modal.close();best?choose(best):focus(s.goal)}
 }
 $('#menu').onclick=()=>$('#fan').hidden=!$('#fan').hidden
 $('#config').onclick=()=>{
  let select=(id,title,list,v)=>'<label>'+title+'<select id="'+id+'">'+list.map(q=>{let [a,b]=Array.isArray(q)?q:[q,q];return '<option value="'+a+'" '+(a===v?'selected':'')+'>'+b+'</option>'}).join('')+'</select></label>'
- panel('設定・デバッグ　V001.1',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
+ panel('設定・デバッグ　V002',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
  function apply(){modal.close();refresh();resize();if(selected)fit(selected);save()}
  $('#apply').onclick=()=>{let a=$('#start').value,b=$('#end').value,f=+$('#fix').value;if(a===b){$('#hint').textContent='現在地と別の目的地を指定してください';return}
  if(a!==s.at||b!==s.goal||f!==s.fix)Object.assign(s,{at:a,goal:b,fix:f,roll:0,to:'',index:0,ride:'陸'})
  for(let k of ['speed','quality','sound','zoom'])s[k]=+$('#'+k).value;apply()}
- $('#reset').onclick=()=>{if(confirm('月・到着記録と設定を初期化しますか？')){s={...base};apply()}}
- $('#out').onclick=()=>{let a=document.createElement('a');a.download='WC0011_save.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({key,s})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ $('#reset').onclick=()=>{if(confirm('資産・月・到着記録と設定を初期化しますか？')){s={...base};apply()}}
+ $('#out').onclick=()=>{let a=document.createElement('a');a.download='WC002_save.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({key,s})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  $('#load').onclick=()=>$('#file').click()
- $('#file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>6000)throw Error();let v=JSON.parse(await f.text());if(v.key!==key||!valid(v.s)||!['at','goal','to'].every(k=>typeof v.s[k]==='string'))throw Error()
- if(confirm('現在の進行を保存ファイルで置き換えますか？')){s=v.s;apply()}
- }catch{$('#hint').textContent='V001.1の有効な保存ファイルを指定してください'}}
+ $('#file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>18000)throw Error();let v=JSON.parse(await f.text());if(v.key==="wc0011"&&v.s){v.s={...v.s,cash:10000,owned:{},stop:null};v.key=key}if(v.key!==key||!valid(v.s)||!['at','goal','to'].every(k=>typeof v.s[k]==='string'))throw Error()
+ if(confirm('現在の進行を保存ファイルで置き換えますか？')){s=v.s;apply();if(s.stop)stopPanel()}
+ }catch{$('#hint').textContent='V002の有効な保存ファイルを指定してください'}}
 }
 $('#pin').onclick=()=>{closeFan();focus(s.at)};$('#goal').onclick=()=>{closeFan();focus(s.goal)}
 $('#world').onclick=()=>{closeFan();x=30;y=-11;z=min;draw()}
@@ -172,4 +172,4 @@ let best=25,id
 for(let n of Object.values(nodes)){let [a,b]=pos(n),l=Math.hypot(e.offsetX-a,e.offsetY-b);if(l<best){best=l;id=n.id}}
 if(!id)return
 if(opts.has(id))choose(id);else{focus(id);msg(id+'　'+(s.roll?'この出目では停まれません':'目的地まで '+d[id]+'マス'))}}
-window.onresize=resize;refresh();resize()
+window.onresize=resize;refresh();resize();if(s.stop)stopPanel()
