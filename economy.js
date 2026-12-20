@@ -200,7 +200,10 @@ const welcomes={大阪:'水の都へようこそ！ 道頓堀はお祭り騒ぎ�
 function fanfare(note){
  tone(note,.18);tone(note*1.5,.12)
 }
-async function postcard(next=false,exclusive=false){
+async function postcard(...args){
+ try{await present(...args)}catch(e){console.warn(e);$('#fest')?.remove();msg('演出を省略しました')}
+}
+async function present(next=false,exclusive=false){
  if(!s.speed||skip)return
  const city=next?s.goal:s.at,stage=document.createElement('div')
  stage.id='fest';stage.className=next?'drawCard':''
@@ -237,7 +240,7 @@ async function postcard(next=false,exclusive=false){
     dot(a,b,24+5*Math.sin(33*t),'#ffd84c77');dot(a,b,12,'#fff2ca');dot(a,b,8,'#ef772b')
    }else {
     draw()
-    const [a,b]=pos(at(title.textContent))
+    const [a,b]=pos(at(title.textContent)||at(city))
     dot(a,b,10,'#ffda58')
    }
   }else{
@@ -284,7 +287,10 @@ function credit(hit){
 }
 function resumeStop(){
  if(s.pass||s.yearReport)return handover()
- if(s.stop?.committed)return finish()
+ if(s.stop?.committed){
+  if(s.stop.hit)s.leg=d[s.at]
+  endTurn();return
+ }
  if(s.stop)return stopPanel()
  if(s.cash<0&&saleChoices(s.owned).length)debt()
 }
@@ -369,12 +375,12 @@ function stopPanel(){
  const history=s.stop.undo??=[]
  const rows=book(s.at),total=totalIncome(rows),monopoly=rows.slice(0,3).every(p=>p.lv)
  const eligible=p=>!s.other?.owned[p.k]&&p.pay&&!used.includes(p.k)&&p.pay<=s.cash
- panel(s.at+'　物件市場',(hit?'<div class="award">'+(forgiven?'借金 '+yen(forgiven)+' 免除！　':'')+'到着 ＋'+yen(amount) +'</div>':'')+
+ panel(ident(s.pid)+' ・ '+s.at+' 物件市場',(hit?'<div class="award">'+(forgiven?'借金 '+yen(forgiven)+' 免除！　':'')+'到着 ＋'+yen(amount) +'</div>':'')+
  (discovery?'<div class="flash">地下の扉が開いた。星の記憶殿を発見！</div>':'')+
  (letter?'<div class="flash">北の牧草地から届いた七粒の種が、南の大地で芽吹いた。＋700万円</div>':'')+
  '<div>現金 <strong id="current">'+yen(s.cash)+'</strong>　年収 '+yen(total)+(monopoly?'　<strong>独占 ×1.5</strong>':'')+'</div>'+
  rows.map(p=>{
-  if(s.other?.owned[p.k])return '<div class="trade"><div>'+p.name+'</div><small>'+ident(3-s.pid)+' が所有</small></div>'
+  if(s.other?.owned[p.k])return '<div class="trade p'+(3-s.pid)+'"><div>'+p.name+'</div><strong>'+ident(3-s.pid)+' が所有</strong></div>'
   let after=book(s.at,{...s.owned,[p.k]:p.lv+1}),next=after.find(q=>q.k===p.k),rate=p.pay?(next.income/next.value*100).toFixed(1):0
   return '<div class="trade"><div>'+(p.protectedAsset?'<span class="guard">◆保護 </span>':'')+p.name+(p.lv&&p.k<216?' Lv.'+p.lv:'')+'<small>'+(p.lv?'年 '+yen(p.income)+'　':'')+(p.pay?'投資後 '+rate+'%　年収 +'+yen(totalIncome(after)-total):p.k>=216?'独占対象外':'最大増資済み')+'</small></div><button data-buy="'+p.k+'" '+(eligible(p)?'':'disabled')+'>'+(!p.pay?'保有済み':used.includes(p.k)?'次回から増資':(p.pay>s.cash?'不足':p.lv?'増資':'購入')+' '+yen(p.pay))+'</button></div>'
  }).join('')+'<div class="bar"><button id="buyAll">一括購入</button><button id="raiseAll">一括増資</button><button id="undo">↶ 1つ戻す</button><button id="clear">全取消</button></div><small>通常3件で独占・配当1.5倍。年収増は独占効果込み。</small>')
@@ -450,7 +456,7 @@ function debt(){
  paint()
 }
 async function finish(){
- if(selling||busy||$('#ready')||$('#solo'))return
+ if(selling||busy||modal.open&&($('#ready')||$('#solo')))return
  if($('#body [data-use]'))return stopPanel()
  if(s.stop?.spin){$('#halt').click();return}
  if(!s.stop){modal.close();return}
@@ -477,7 +483,49 @@ const types={
 function yellow(id){return !nodes[id].city&&!red(id)&&Number(id.slice(2))%5===0}
 const seatData=()=>({hand:['express','half'],cash:1000,owned:{},ride:'陸',at:'東京',hits:0,echo:0})
 const fresh=two=>({...base,...world(),...seatData(),pid:1,other:two?seatData():null})
-const ident=n=>n+'P '+(n===1?'あか':'あお')
+const palette=['赤','青','緑','黄','紫','オレンジ','ピンク','黒']
+const ink=['#d23439','#2466d4','#098549','#f6ca20','#8844cf','#ed7623','#f34393','#222837']
+const light=['#ff9d99','#8ccaff','#79eeb6','#ffeb72','#d6aaff','#ffb477','#ffaddc','#e3e6ef']
+function player(n){
+ const a=s.profiles?.[n-1]
+ return a&&Number.isInteger(a.c)&&ink[a.c]&&typeof a.name==='string'?a:{c:n-1,name:''}
+}
+const ident=n=>n+'P '+(player(n).name||palette[player(n).c]).slice(0,8).replace(/[&<>"']/g,'')
+function paintPlayers(){
+ const el=$('#playerColors')||document.head.appendChild(document.createElement('style'))
+ el.id='playerColors'
+ el.textContent=[1,2].map(n=>'.p'+n+'{--player:'+light[player(n).c]+'!important}').join('')+'#cube span{box-shadow:inset 0 0 0 5px '+ink[player(s.pid).c]+'}#pin{border-bottom:5px solid '+ink[player(s.pid).c]+'}'
+}
+function setup(){
+ const ns=s.other?[1,2]:[1]
+ panel('名前とカラー',ns.map(n=>'<div class="profile">'+n+'P <input maxlength="8" placeholder="名前（任意）" id="name'+n+'"><select id="color'+n+'">'+palette.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')+'</select></div>').join('')+'<div id="warn"></div><button class="gold full" id="begin">決定</button>')
+ for(const n of ns){
+  const sel=$('#color'+n)
+  $('#name'+n).value=player(n).name
+  sel.value=player(n).c
+  sel.onchange=()=>sel.style.borderLeft='16px solid '+ink[sel.value]
+  sel.onchange()
+ }
+ $('#begin').onclick=()=>{
+  const list=ns.map(n=>({name:$('#name'+n).value.trim().replace(/[&<>"']/g,''),c:+$('#color'+n).value}))
+  if(list[1]?.c===list[0].c){$('#warn').textContent='別々の色を選んでね';return}
+  s.profiles=list;save();modal.close();refresh()
+ }
+}
+const rides=new Map()
+function vehicle(i,x,y,size,flip,angle){
+ if(!atlas.naturalWidth)return
+ const k=player(s.pid).c,id=i*10+k
+ if(!rides.has(id)){
+  const tile=document.createElement('canvas');tile.width=tile.height=128
+  const ctx=tile.getContext('2d')
+  ctx.drawImage(atlas,Math.floor(i*313.5)+2,2,309,309,0,0,128,128)
+  ctx.globalCompositeOperation='source-atop';ctx.globalAlpha=.55;ctx.fillStyle=ink[k];ctx.fillRect(0,0,128,128)
+  rides.set(id,tile)
+ }
+ g.save();g.translate(x,y);g.rotate(angle||0);g.scale(flip?-1:1,1);g.drawImage(rides.get(id),-size/2,-size/2,size,size);g.restore()
+}
+
 function duoOK(a){
  const hand=h=>Array.isArray(h)&&h.length<=8&&h.every(c=>Object.hasOwn(types,c))
  if(a.dice&&(!Array.isArray(a.dice)||a.dice.length>2||a.dice.some(n=>!Number.isInteger(n)||n<1||n>6)))return false
@@ -489,7 +537,7 @@ function duoOK(a){
  return typeof o.at==='string'&&Object.hasOwn(nodes,o.at)&&o.at!==a.goal&&hand(o.hand)&&Number.isSafeInteger(o.hits)&&o.hits>=0&&['陸','海','空'].includes(o.ride)&&moneyOK({...a,owned:o.owned,cash:o.cash,stop:null})&&!Object.keys(o.owned).some(k=>a.owned[k])
 }
 function startScreen(){
- panel('WORLD CHRONICLE　V004','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 1P あか ／ 2P あお</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
+ panel('WORLD CHRONICLE　V004.1','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 名前と色を選べます</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
  $('#close').hidden=true
  for(const two of [false,true])$(two?'#pair':'#solo').onclick=()=>{
   let k=two?'wc004pair':'wc004'
@@ -500,7 +548,7 @@ function startScreen(){
    if(!valid(state)||!!state.other!==two)throw Error()
    key=k;s=state
   }catch{msg('このモードの保存データを読めません');return}
-  modal.close();save();refresh();resize();if(selected)fit(selected);resumeStop()
+  modal.close();save();refresh();resize();if(selected)fit(selected);if(!data)setup();else resumeStop()
  }
 }
 function rankHTML(annual){
@@ -551,7 +599,9 @@ function handover(){
  }
 }
 function cards(){
- panel(ident(s.pid)+'　手札 '+s.hand.length+' / 8','<small>移動前または買い物中に、1手番1枚。黄色のマスで補充できます。</small>'+s.hand.map((id,i)=>'<div class="trade"><div><strong>'+types[id][0]+'</strong><small>'+types[id][1]+'</small></div><button data-card="'+i+'" '+(s.roll||s.played||['free','half'].includes(id)||id==='debt'&&s.cash>=0&&(!s.other||s.other.cash>=0)?'disabled':'')+'>'+(['free','half'].includes(id)?'物件市場で':'使う')+'</button><button class="discard" data-drop="'+i+'">捨てる</button></div>').join('')+(!s.hand.length?'<p>今は手札がありません。</p>':''))
+ const readOnly=s.roll||s.played
+ panel(ident(s.pid)+'　手札 '+s.hand.length+' / 8'+(readOnly?'（確認のみ）':''),'<small>移動前または買い物中に、1手番1枚。黄色のマスで補充できます。</small>'+s.hand.map((id,i)=>'<div class="trade"><div><strong>'+types[id][0]+'</strong><small>'+types[id][1]+'</small></div><button data-card="'+i+'" '+(s.roll||s.played||['free','half'].includes(id)||id==='debt'&&s.cash>=0&&(!s.other||s.other.cash>=0)?'disabled':'')+'>'+(['free','half'].includes(id)?'物件市場で':'使う')+'</button><button class="discard" data-drop="'+i+'">捨てる</button></div>').join('')+(!s.hand.length?'<p>今は手札がありません。</p>':''))
+ if(readOnly){for(const b of modal.querySelectorAll('[data-drop]'))b.hidden=true}
  for(const b of modal.querySelectorAll('[data-drop]'))b.onclick=()=>{
   if(confirm(types[s.hand[b.dataset.drop]][0]+'を捨てますか？')){s.hand.splice(+b.dataset.drop,1);save();refresh();cards()}
  }
