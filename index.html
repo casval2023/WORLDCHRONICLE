@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102636"><title>WORLD CHRONICLE V003.1</title>
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102636"><title>WORLD CHRONICLE V003.2</title>
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#205777;color:white;font:bold 14px system-ui,sans-serif;overflow:hidden;user-select:none}canvas{width:100%;height:100dvh;display:block;touch-action:none}button,select,.box,dialog{font:inherit;color:white;background:#0d2539f5;border:1px solid #dbbe80;border-radius:13px;padding:10px 14px;box-shadow:0 3px 9px #08172a55}button{cursor:pointer;min-height:41px}button:active{filter:brightness(1.35)}header,footer{display:flex;position:fixed;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));gap:7px;align-items:center;justify-content:space-between;pointer-events:none}header{top:9px;align-items:start}footer{bottom:max(12px,env(safe-area-inset-bottom));align-items:end}header>*,footer>*{pointer-events:auto}small{font:bold 10px system-ui;letter-spacing:.09em;color:#eed399;display:block}#pin,#goal{padding:6px 12px}#goal{max-width:48vw;color:#ffe5a3}#help{background:#102333;padding:3px 8px 4px;line-height:1;font-size:11px}i{display:inline-block;width:44px;height:44px;background-image:url(atlas.webp);background-size:400% 400%;background-position:66.667% 100%;vertical-align:middle}i+i,.rei{background-position:100% 100%}#help i+i{margin-left:-10px}#dock{display:flex;gap:6px;align-items:center;position:relative}#action,#apply,.gold{background:linear-gradient(#ffe7a7,#e8aa4c);color:#22202a;border:2px solid #fff1bf}#action{font-size:16px;min-height:51px;padding:5px 16px;border-radius:26px}#menu{border-radius:50%;width:45px;height:45px;padding:0;font-size:21px}#fan{position:absolute;right:0;bottom:0;pointer-events:none}#fan button{white-space:nowrap;position:absolute;pointer-events:auto}#fan button:nth-child(1){bottom:58px;right:0}#fan button:nth-child(2){right:11px;bottom:109px}#fan button:nth-child(3){right:89px;bottom:91px}#fan button:nth-child(4){right:143px;bottom:45px}#fan button:nth-child(5){right:98px;bottom:44px}#tip,#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:13px;text-align:center;pointer-events:none;max-width:50vw;background:#092435e6;border-radius:12px;padding:7px 13px;font-size:13px}#toast{bottom:auto;top:22%;background:#112635f5;color:#ffe69d;font-size:16px}#toast:empty,#tip:empty,[hidden]{display:none!important}#roll{position:fixed;inset:0;display:grid;place-items:center;perspective:520px;background:#0d223742}#cube{width:82px;height:82px;transform-style:preserve-3d}#cube span{position:absolute;inset:0;background:linear-gradient(140deg,#fffffc,#ecdcbf);border:2px solid #b09266;border-radius:13px;color:#19283a;font:76px/78px sans-serif;text-align:center;backface-visibility:hidden}#cube span:first-child{color:#c43621}dialog{padding:17px;width:min(445px,94vw);max-height:90dvh;overflow:auto;background:#10293e;line-height:1.65}dialog::backdrop{background:#00142388}nav,label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}nav{position:sticky;top:-17px;background:#10293e;z-index:2;color:#ffe3a8;font-size:17px}select{max-width:64%;padding:7px}dialog button{margin:3px}p{font-weight:500}.item{width:97%;text-align:left}b{color:#ffdd8a}#body small{font-size:12px}#body i{width:72px;height:72px}#body p:has(i){min-height:74px}p i{float:left;margin-right:9px}#hint{color:#ffd588}body.busy header,body.busy footer{display:none}
@@ -19,6 +19,27 @@
 .sale small{display:block}.sale[aria-pressed=true]{background:#285569;outline:2px solid #ffd477}
 .stick{position:sticky;top:35px;background:#10293e;z-index:1;padding:6px 0}
 @media(max-height:450px){dialog{padding:10px 14px;max-height:95dvh;width:min(540px,95vw)}nav{top:-10px}#close{padding:6px 10px}.trade{font-size:13px}}
+#fest{position:fixed;inset:0;display:grid;place-items:center;z-index:99;background:radial-gradient(ellipse at 50% 85%,#ffda7438,#03213c75 55%,#001224be);cursor:pointer;overflow:hidden}
+.ticket{position:relative;isolation:isolate;text-align:center;width:min(90vw,590px);padding:clamp(12px,5vh,30px) 10px 16px;border:1px solid #f1d59a;border-radius:16px;outline:1px solid #fce4b09c;outline-offset:-6px;background:radial-gradient(ellipse at top,#245b73f7,#102a44fa 68%);box-shadow:0 10px 46px #061628aa;animation:welcome .38s ease-out}
+@keyframes welcome{from{opacity:0;transform:translateY(25px) scale(.8)}}
+.badge{height:min(24vh,120px);aspect-ratio:1;margin:-11vh auto 2px;background-size:400% 400%;filter:drop-shadow(0 5px 6px #081921aa)}
+.caps,.bypass{color:#ffe8b1;letter-spacing:.14em;font-size:clamp(10px,2vw,13px)}
+.cityName{font-size:clamp(22px,min(7vw,12vh),52px);line-height:1.4;font-family:serif;color:#ffdf87;text-shadow:0 3px #6b3610,0 0 28px #ffd06a44}
+.greet{margin:2px 0 9px;font-size:clamp(12px,2vw,16px)}
+.prize{margin:auto;width:94%;padding:7px;border-top:1px solid #ffe4ab88;color:#ffdf87;font-size:clamp(14px,4vh,21px)}
+.bypass{position:absolute;bottom:4vh}
+.burst{position:absolute;inset:0;overflow:hidden}
+.burst b{position:absolute;top:-20px;width:7px;height:14px;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(6vw,110vh) rotate(540deg) rotateX(360deg)}}
+.drawCard{align-items:end!important;padding-bottom:10vh}
+.drawCard .ticket{width:min(540px,91vw);padding:12px}
+.drawCard .badge{display:none}
+.drawCard .cityName{font-size:clamp(20px,6vw,34px)}
+.drawCard .prize:empty{display:none}
+#body .bar button:disabled{opacity:.5}
+.multiplier{font-weight:900;color:#ffcb71;padding:3px;text-align:center;background:#071a2c;animation:welcome .3s ease-out}
+#close{white-space:nowrap}
+@media(max-height:420px){.trade{padding:1px 0}.trade button{min-height:34px;padding:5px}.bar button{padding:7px 2px}.ticket{margin-top:16px}.drawCard .ticket{margin-top:0}}
 </style>
 <canvas></canvas>
 <header><button id="pin"></button><button id="goal"></button><button id="time"></button></header>

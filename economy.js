@@ -105,11 +105,145 @@ function ledger(owned=s.owned){
 const yen=n=>n===1e8?"1兆円":Math.abs(n)>=10000&&n%10000===0?(n/10000).toLocaleString('ja-JP')+'億円':n.toLocaleString('ja-JP')+'万円'
 function red(id){return !nodes[id].city&&Number(id.slice(2))%3===0}
 function kind(id){return nodes[id].city?'物件':red(id)?'赤 −':'青 ＋'}
-function prizes(turn,loss){
- const m=(turn+2)%12, year=Math.floor((turn-1)/12)
- const pct=[45,60,85,100,115,145,175,200,125,100,75,50]
- const season=pct[(m+(loss?6:0))%12]
- return [300,650,450,800,350,700,500,600].map(v=>(loss?-1:1)*Math.round(v*season*(10+year)/1000))
+const zones={
+ '東アジア':[...cities.slice(0,34),'ウランバートル'],
+ '東南アジア':['マニラ','バンコク','シンガポール','ジャカルタ','ハノイ'],
+ '南・中央・西アジア':['デリー','ドバイ','タシケント'],
+ 'オセアニア':['シドニー','パース','オークランド'],
+ 'アフリカ':['カイロ','ナイロビ','ケープタウン','ダカール'],
+ '欧州':['パリ','ロンドン','ローマ','モスクワ','イスタンブール','リスボン','ベルリン','マドリード','チューリッヒ','エディンバラ','アテネ'],
+ '北米・太平洋':['ニューヨーク','マイアミ','シカゴ','バンクーバー','ロサンゼルス','メキシコシティ','ホノルル','サンフランシスコ'],
+ '南米':['リマ','リオデジャネイロ','ブエノスアイレス']
+}
+const zone=Object.fromEntries(Object.entries(zones).flatMap(([k,v])=>v.map(c=>[c,k])))
+function pick(list){return list[Math.floor(Math.random()*list.length)]}
+function nextCity(history,dist){
+ const here=zone[history.at(-1)],leave=zone[history.at(-2)]===here
+ const all=cities.filter(c=>!history.slice(-5).includes(c)&&(!leave||zone[c]!==here)&&dist[c]>=6)
+ const near=all.filter(c=>dist[c]<=49)
+ const pool=near.length?near:all
+ const groups=[...new Set(pool.map(c=>zone[c]))],past=new Set(history.map(c=>zone[c]))
+ const region=pick(groups.flatMap(r=>Array(r===here?1:past.has(r)?3:5).fill(r)))
+ const options=pool.filter(c=>zone[c]===region)
+ const bands=[options.filter(c=>dist[c]<15),options.filter(c=>dist[c]>=15&&dist[c]<30),options.filter(c=>dist[c]>=30)]
+ return pick(pick(bands.flatMap((v,i)=>v.length?Array([2,5,3][i]).fill(v):[])))
+}
+function scale(turn,table){
+ const year=Math.max(1,Math.ceil(turn/12))
+ for(let i=1;i<table.length;i++){
+  const [x,y]=table[i-1],[u,v]=table[i]
+  if(year<=u)return y+(year-x)*(v-y)/(u-x)
+ }
+ return table.at(-1)[1]
+}
+const growth=[[1,1],[5,1.8],[10,3],[20,6],[30,10],[50,25],[70,50],[100,100]]
+const grants=[[1,5000],[5,10000],[10,20000],[20,50000],[30,100000],[50,300000],[70,600000],[100,1000000]]
+const blue=[[100,300],[100,400],[200,700],[300,1000],[400,1200],[500,1500],[700,2000],[800,2500],[500,1500],[300,1000],[200,800],[100,500]]
+const minus=[[800,4000],[800,4000],[500,2500],[300,1200],[200,800],[100,500],[100,300],[100,400],[200,800],[300,1200],[500,2000],[700,3500]]
+function local(id,turn){
+ const lat=-nodes[id].y,m=(turn+2+(lat<0?6:0))%12,tropic=Math.abs(lat)<10
+ return {m,tropic,season:tropic?'🌴 熱帯':['❄ 冬','🌸 春','☀ 夏','🍁 秋'][Math.floor((m+1)%12/3)],side:lat<0?'南半球':'北半球'}
+}
+function prizes(turn,loss,id=s.at){
+ const {m,tropic}=local(id,turn),[lo,hi]=(loss?minus:blue)[m]
+ const spread=loss&&m<2?[800,1200,1600,2000,2400,3000,3500,4000]:Array.from({length:8},(_,i)=>Math.round((lo+i*(hi-lo)/7)/10)*10)
+ const factor=scale(turn,growth)
+ return [0,5,2,7,1,6,3,4].map(i=>(loss?-1:1)*Math.round(factor*(tropic?(spread[i]+300+i*(loss?125:100))/2:spread[i])))
+}
+function drawFactor(loss,r=Math.random()){return r<.02?5:r<(loss ? .10 : .12)?2:1}
+function award(hit){
+ if(!hit)return 0
+ return Math.round(scale(s.turn,grants)*(s.leg>=40?1.5:s.leg>=30?1.25:1))
+}
+function arrive(){
+ s.hits++
+ const history=[...(s.history||[]),s.at].slice(-32)
+ s.history=history;s.goal=nextCity(history,d)
+}
+function climateHint(id){
+ const place=local(id,s.turn+1)
+ const loss=red(id),range=prizes(s.turn+1,loss,id).map(Math.abs)
+ return id+'は'+place.side+'の'+place.season+'。'+(nodes[id].city?'物件を購入できます。':(loss?'支出':'収入')+'は通常'+yen(Math.min(...range))+'〜'+yen(Math.max(...range))+'。')
+}
+function undo(all){
+ const history=s.stop.undo
+ if(!history?.length)return
+ do{
+  const batch=history.pop()
+  for(const k of batch){
+   const p=book(s.at).find(x=>x.k===k)
+   s.cash+=p.value/p.lv
+   if(--s.owned[k]===0)delete s.owned[k]
+   s.stop.used=s.stop.used.filter(x=>x!==k)
+  }
+ }while(all&&history.length)
+ save();refresh();stopPanel();tone(440)
+}
+function orderOK(a){
+ if(a.history!==undefined&&(!Array.isArray(a.history)||a.history.some(c=>!cities.includes(c))))return false
+ if(a.leg!==undefined&&(!Number.isSafeInteger(a.leg)||a.leg<0))return false
+ const p=a.stop
+ if(!p)return true
+ if(p.committed&&(!nodes[a.at]?.city||p.spin))return false
+ if(p.mult!==undefined&&![1,2,5].includes(p.mult))return false
+ if(p.forgiven!==undefined&&!Number.isSafeInteger(p.forgiven))return false
+ if(p.undo===undefined)return true
+ if(!Array.isArray(p.undo)||p.undo.some(b=>!Array.isArray(b)||!b.length))return false
+ const ids=p.undo.flat()
+ return new Set(ids).size===ids.length&&ids.every(k=>Number.isInteger(k)&&a.owned[k]&&p.used.includes(k)&&(k<216?cities[Math.floor(k/3)]===a.at:k===217&&a.realm===a.at))
+}
+const welcomes={大阪:'水の都へようこそ！ 道頓堀はお祭り騒ぎです。',東京:'東京タワーに歓迎の灯がともりました！',パリ:'セーヌのほとりに、花束を持った人たちが集まりました。',カイロ:'ナイルの風に乗って、祝福の歌が届きました。',シドニー:'港のヨットが一斉に帆を上げました！',神戸:'港を彩る船が汽笛を鳴らしてお出迎え！',札幌:'北の大地に、歓迎のファンファーレが響きます。',リオデジャネイロ:'街じゅうの太鼓が、あなたの到着を告げます！'}
+function fanfare(note){
+ tone(note,.18);tone(note*1.5,.12)
+}
+async function postcard(next=false,exclusive=false){
+ if(!s.speed||skip)return
+ const city=next?s.goal:s.at,stage=document.createElement('div')
+ stage.id='fest';stage.className=next?'drawCard':''
+ const info=next?zone[city]+' ・ あと '+d[s.at]+' マス':welcomes[city]||city+'のみなさんが、旅の仲間を迎えに来ました！'
+ stage.innerHTML='<div class="burst"></div><div class="ticket"><div class="badge"></div><div class="caps">'+(next?'NEXT DESTINATION　／　次の目的地':'WORLD CHRONICLE　／　'+zone[city])+'</div><div class="cityName"></div><div class="greet"></div><div class="prize"></div></div><div class="bypass">タップでスキップ</div>'
+ document.body.append(stage);stage.onclick=()=>skip=true
+ const face=stage.querySelector('.badge'),i=art[city]??(s.ride==='海'?1:s.ride==='空'?2:0)
+ face.style.backgroundImage='url("'+atlas.src+'")';face.style.backgroundPosition=(i%4*100/3)+'% '+Math.floor(i/4)*100/3+'%'
+ const title=stage.querySelector('.cityName'),caption=stage.querySelector('.greet'),prize=stage.querySelector('.prize')
+ if(!next){
+  const burst=stage.querySelector('.burst')
+  for(let i=0;i<62;i++){
+   const bit=document.createElement('b')
+   bit.style.cssText='left:'+Math.random()*100+'%;background:'+pick(['#ffca60','#fff2cd','#fa6c53','#54ebdc'])+';animation-duration:'+(1.4+Math.random()*2)+'s;animation-delay:-'+Math.random()*2+'s'
+   burst.append(bit)
+  }
+ }
+ const names=cities.filter(c=>c!==s.at),notes=[392,523,659,784,1047,988,1047]
+ let last=-1
+ if(next){x=25;y=-15;z=min;draw();face.style.opacity=0}
+ await anim(next?3000:3500,t=>{
+  if(next){
+   const j=Math.floor(16*(1-(1-Math.min(1,t/.55))**2))
+   if(j!==last){
+    last=j;title.textContent=j<16?names[(j*13+s.turn)%names.length]:city
+    if(!skip)j<16?tone(310+j*23,.04):fanfare(880)
+    if(j===16){face.style.opacity=1;caption.textContent=info;prize.textContent=(exclusive?'独占達成！　':'')+'到着援助金目安 '+yen(award(true))}
+   }
+   if(t>.55){
+    const r=Math.min(1,(t-.55)/.30),v=r*r*(3-2*r)
+    x=dx(25+dx(at(city).x-25)*v);z=min*(Math.max(min,autoScale(city))/min)**v
+    y=-15+(at(city).y+15)*v+(h*.26*v)/(1.2*z);draw()
+    const [a,b]=pos(at(city))
+    dot(a,b,24+5*Math.sin(33*t),'#ffd84c77');dot(a,b,12,'#fff2ca');dot(a,b,8,'#ef772b')
+   }else {
+    draw()
+    const [a,b]=pos(at(title.textContent))
+    dot(a,b,10,'#ffda58')
+   }
+  }else{
+   const j=Math.min(6,Math.floor(t*15))
+   if(j!==last){last=j;if(!skip)fanfare(notes[j])}
+   title.textContent=city+' 到着！';caption.textContent=info
+   prize.textContent=(s.stop.forgiven?'借金免除！　':'')+'援助金 ＋'+yen(Math.round(s.stop.amount*clamp((t-.14)/.44,0,1)))
+  }
+ })
+ stage.remove()
 }
 function migrate(v){
  if(v.key!=='wc002'||!v.s)return
@@ -129,10 +263,10 @@ function world(){
  return {realm:cities[Math.floor(Math.random()*cities.length)],found:false,visits:0,echo:0}
 }
 function credit(hit){
- const forgiven=hit&&s.cash<0?-s.cash:0,amount=hit?5000:0
+ const forgiven=hit&&s.cash<0?-s.cash:0,amount=award(hit)
  s.cash+=amount+forgiven
- s.stop={amount,hit,forgiven,used:[],spin:!nodes[s.at].city}
- if(s.stop.spin)s.stop.slot=Math.floor(Math.random()*8)
+ s.stop={undo:[],amount,hit,forgiven,used:[],spin:!nodes[s.at].city}
+ if(s.stop.spin){s.stop.slot=Math.floor(Math.random()*8);s.stop.mult=drawFactor(red(s.at));s.stop.early=Math.random()<.5}
  if(s.at===s.realm&&!s.found){
   s.visits++
   if(Math.random()<Math.min(.5,.08+s.visits*.02+(book(s.at).some(p=>p.lv)?.05:0)))s.stop.discovery=s.found=true
@@ -143,6 +277,7 @@ function credit(hit){
  }
 }
 function resumeStop(){
+ if(s.stop?.committed)return finish()
  if(s.stop)return stopPanel()
  if(s.cash<0&&saleChoices(s.owned).length)debt()
 }
@@ -160,17 +295,17 @@ function countMoney(el,from,to){
 function wheel(){
  const loss=red(s.at),values=prizes(s.turn,loss),stop=s.stop
  if(!Number.isInteger(stop.slot)||stop.slot<0||stop.slot>7){stop.slot=Math.floor(Math.random()*8);save()}
- const target=stop.slot
+ const target=stop.slot,mult=stop.mult||1
  function done(){
   if(!stop.spin||s.stop!==stop)return
-  stop.spin=false;stop.amount=values[target];s.cash+=stop.amount
+  stop.spin=false;stop.amount=values[target]*mult;s.cash+=stop.amount
   save();refresh();tone(loss?180:880,.25);stopPanel()
   countMoney($('#current'),s.cash-stop.amount,s.cash)
  }
  if(!s.speed)return done()
  const sign=loss?'−':'＋'
  panel((loss?'赤マス　支出':'青マス　収入')+'　'+Math.ceil(s.turn/12)+'年 '+((s.turn+2)%12+1)+'月',
- '<div class="wheel" style="--hue:'+(loss?'#ff9c91':'#89e3ff')+'"><div class="reel"><div id="strip">'+Array.from({length:12},(_,j)=>'<div>'+sign+yen(Math.abs(values[(j+7)%8]))+'</div>').join('')+'</div></div><button id="halt">ストップ</button></div>')
+ (mult>1&&stop.early?'<div class="multiplier">'+(loss?'緊急出費':'特別ボーナス')+' ×'+mult+'</div>':'')+'<div class="wheel" style="--hue:'+(loss?'#ff9c91':'#89e3ff')+'"><div class="reel"><div id="strip">'+Array.from({length:12},(_,j)=>'<div>'+sign+yen(Math.abs(values[(j+7)%8]))+'</div>').join('')+'</div></div><button id="halt">ストップ</button></div>')
  $('#close').hidden=true
  const strip=$('#strip'),button=$('#halt'),start=performance.now()
  let braking=false,origin,travel,time
@@ -186,7 +321,15 @@ function wheel(){
   if(braking){
    let r=clamp((t-time)/(760*s.speed),0,1)
    paint(origin+travel*(1-(1-r)**2))
-   if(r===1){paint(target);setTimeout(done,240*s.speed);return}
+   if(r===1){
+    paint(target)
+    if(mult>1&&!stop.early){
+     button.textContent=(loss?'追加請求！':'特別ボーナス！')+' ×'+mult
+     button.classList.add('multiplier');tone(loss?130:990,.35)
+     setTimeout(done,1050*s.speed)
+    }else setTimeout(done,240*s.speed)
+    return
+   }
   }else paint(position(t))
   requestAnimationFrame(frame)
  }
@@ -211,30 +354,32 @@ function stopPanel(){
  if(spin)return wheel()
  const repay=s.cash<0&&saleChoices(s.owned).length
  if(!nodes[s.at].city){
-  panel(amount<0?'赤マス　｜　臨時支出':'青マス　｜　臨時収入','<section class="bonus">'+Math.ceil(s.turn/12)+'年 '+((s.turn+2)%12+1)+'月<br><strong style="color:'+(amount<0?'#ff9990':'#8be3ff')+'">'+(amount<0?'−':'＋')+yen(Math.abs(amount))+'</strong><br>所持金 <span id="current">'+yen(s.cash)+'</span>'+(repay?'<br>物件を半額で売却して返済します。':s.cash<0?'<br>今後の収入で返済。目的地に着けば借金免除！':'')+'</section>')
+  panel(amount<0?'赤マス　｜　臨時支出':'青マス　｜　臨時収入','<section class="bonus">'+Math.ceil(s.turn/12)+'年 '+((s.turn+2)%12+1)+'月 ・ '+local(s.at,s.turn).season+'<br>'+(s.stop.mult>1?'<div class="multiplier">'+yen(amount/s.stop.mult)+' ×'+s.stop.mult+'</div>':'')+'<strong style="color:'+(amount<0?'#ff9990':'#8be3ff')+'">'+(amount<0?'−':'＋')+yen(Math.abs(amount))+'</strong><br>所持金 <span id="current">'+yen(s.cash)+'</span>'+(repay?'<br>物件を半額で売却して返済します。':s.cash<0?'<br>今後の収入で返済。目的地に着けば借金免除！':'')+'</section>')
  }else{
+ const history=s.stop.undo??=[]
  const rows=book(s.at),total=totalIncome(rows),monopoly=rows.slice(0,3).every(p=>p.lv)
  const eligible=p=>p.pay&&!used.includes(p.k)&&p.pay<=s.cash
- panel(s.at+'　物件市場',(hit?'<div class="award">'+(forgiven?'借金 '+yen(forgiven)+' 免除！　':'')+'到着 ＋'+yen(amount)+'　次は '+s.goal+'</div>':'')+
+ panel(s.at+'　物件市場',(hit?'<div class="award">'+(forgiven?'借金 '+yen(forgiven)+' 免除！　':'')+'到着 ＋'+yen(amount) +'</div>':'')+
  (discovery?'<div class="flash">地下の扉が開いた。星の記憶殿を発見！</div>':'')+
  (letter?'<div class="flash">北の牧草地から届いた七粒の種が、南の大地で芽吹いた。＋700万円</div>':'')+
  '<div>現金 <strong id="current">'+yen(s.cash)+'</strong>　年収 '+yen(total)+(monopoly?'　<strong>独占 ×1.5</strong>':'')+'</div>'+
  rows.map(p=>{
   let after=book(s.at,{...s.owned,[p.k]:p.lv+1}),next=after.find(q=>q.k===p.k),rate=p.pay?(next.income/next.value*100).toFixed(1):0
   return '<div class="trade"><div>'+(p.protectedAsset?'<span class="guard">◆保護 </span>':'')+p.name+(p.lv&&p.k<216?' Lv.'+p.lv:'')+'<small>'+(p.lv?'年 '+yen(p.income)+'　':'')+(p.pay?'投資後 '+rate+'%　年収 +'+yen(totalIncome(after)-total):p.k>=216?'独占対象外':'最大増資済み')+'</small></div><button data-buy="'+p.k+'" '+(eligible(p)?'':'disabled')+'>'+(!p.pay?'保有済み':used.includes(p.k)?'次回から増資':(p.pay>s.cash?'不足':p.lv?'増資':'購入')+' '+yen(p.pay))+'</button></div>'
- }).join('')+'<div class="bar"><button id="buyAll">一括購入</button><button id="raiseAll">一括増資</button></div><small>通常3件で独占・配当1.5倍。年収増は独占効果込み。</small>')
+ }).join('')+'<div class="bar"><button id="buyAll">一括購入</button><button id="raiseAll">一括増資</button><button id="undo">↶ 1つ戻す</button><button id="clear">全取消</button></div><small>通常3件で独占・配当1.5倍。年収増は独占効果込み。</small>')
+ for(const id of ['#undo','#clear']){
+  $(id).disabled=!history.length
+  $(id).onclick=()=>undo(id==='#clear')
+ }
  function invest(items,bulk){
   if(!items.length)return
   const plan=visit(rows,items.map(p=>p.k))
   if(!plan.sum)return
   if((bulk||items[0].k>=216)&&!confirm(items.map(p=>p.name).join('、')+'\n支払 '+yen(plan.sum)+' ／ 年収 +'+yen(plan.delta)+'\n残金 '+yen(s.cash-plan.sum)+'　実行しますか？'))return
   const before=s.cash
-  s.cash-=plan.sum;s.owned=plan.owned;used.push(...items.map(p=>p.k))
+  history.push(items.map(p=>p.k));s.cash-=plan.sum;s.owned=plan.owned;used.push(...items.map(p=>p.k))
   save();refresh();stopPanel();countMoney($('#current'),before,s.cash)
-  if(!monopoly&&book(s.at).slice(0,3).every(p=>p.lv)){
-   $('#body').insertAdjacentHTML('afterbegin','<div class="flash">✦ '+s.at+' 独占達成！　配当 ×1.5</div>')
-   tone(660);setTimeout(()=>tone(990,.26),110)
-  }else tone(780)
+  tone(780)
  }
  for(const button of modal.querySelectorAll('[data-buy]'))button.onclick=()=>{
   const p=rows.find(q=>q.k===+button.dataset.buy)
@@ -251,7 +396,7 @@ function stopPanel(){
   el.onclick=()=>invest(list,true)
  }
  }
- $('#close').textContent=repay?'返済へ':s.turn%12?'次の月へ':'決算へ'
+ $('#close').textContent=repay?'返済へ':nodes[s.at].city?'確定して進む':s.turn%12?'次の月へ':'決算へ'
 }
 function saleChoices(owned){
  let items=[]
@@ -292,16 +437,24 @@ function debt(){
  }
  paint()
 }
-function finish(){
- if(selling)return
+async function finish(){
+ if(selling||busy)return
  if(s.stop?.spin){$('#halt').click();return}
  if(!s.stop){modal.close();return}
  if(s.cash<0&&saleChoices(s.owned).length)return debt()
+ const hit=s.stop.hit
+ const exclusive=nodes[s.at].city&&book(s.at).slice(0,3).every(p=>p.lv)&&s.stop.undo?.flat().some(k=>k<216&&s.owned[k]===1)
+ if(hit||exclusive){
+  s.stop.committed=true;save();lock(true);modal.close()
+  if(exclusive){msg(s.at+' 独占達成！ 配当 ×1.5');fanfare(660);await anim(850,()=>{});msg('')}
+  if(hit){s.leg=d[s.at];await postcard(true,exclusive);focus(s.at)}
+  lock(false)
+ }
  s.stop=null
  if(s.turn%12===0){
   let {income,value}=ledger()
   s.cash+=income
   panel(s.turn/12+'年目 3月決算','<section class="bonus">年間配当を受け取りました<br><strong>＋'+yen(income)+'</strong><br>現金 '+yen(s.cash)+'<br>純資産 '+yen(value+s.cash)+'</section>');tone(880)
  }else modal.close()
- save();refresh()
+ save();refresh();if(hit&&s.turn%12)msg('次の目的地　'+s.goal+'　あと '+d[s.at]+'マス')
 }
