@@ -26,3 +26,8 @@ ok.equal(Math.max(...prizes(10,false,'シドニー')),2000)
 ok.equal(Math.min(...prizes(10+99*12,true,'東京')),-400000)
 ok.equal(drawFactor(true,.019),5);ok.equal(drawFactor(true,.02),2);ok.equal(drawFactor(true,.1),1)
 console.log('destination and season checks OK')
+for(const c of cities)for(let i=7;i<=12;i++){
+ const m=routes(c,i);ok(m.size)
+ for(const [t,paths] of m)for(const p of paths){ok.equal(p.length,i+1);ok.equal(p.at(-1),t)}
+}
+console.log('express OK')

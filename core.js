@@ -105,7 +105,7 @@ function routes(start,n){
  function step(route,k){let v=route.at(-1),links=nodes[v].links
  if(!k){if(!res.has(v))res.set(v,[]);res.get(v).push(route);return}
  for(let next of links)if(next!==route.at(-2)||links.length===1)step([...route,next],k-1)}
- if(nodes[start]&&Number.isInteger(n)&&n>=1&&n<=6)step([start],n)
+ if(nodes[start]&&Number.isInteger(n)&&n>=1&&n<=12)step([start],n)
  return res
 }
 if(typeof module!=='undefined')module.exports={nodes,edges,cities,distances,routes,dx,modes}

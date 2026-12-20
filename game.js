@@ -1,14 +1,13 @@
 'use strict'
-const $=q=>document.querySelector(q),c=$('canvas'),g=c.getContext('2d'),key='wc0032',modal=$('dialog')
+const $=q=>document.querySelector(q),c=$('canvas'),g=c.getContext('2d'),modal=$('dialog')
 const base={history:[],leg:4,cash:1000,owned:{},stop:null,at:'東京',goal:'大阪',turn:0,hits:0,roll:0,to:'',index:0,fix:0,speed:1,sound:1,quality:1,zoom:1,ride:'陸'}
-let s={...base,...world()},x=140,y=-35,z=100,w,h,min,selected,opts,d,busy=false,timer,token,skip=false,audio,warning='',avoid=0
+let key="wc004",s=fresh(false),x=140,y=-35,z=100,w,h,min,selected,opts,d,busy=false,timer,token,skip=false,audio,warning='',avoid=0
 const earth=new Image(),jp=new Image(),atlas=new Image()
 earth.src='earth.webp';jp.src='jp.webp';atlas.src='atlas.webp'
 for(let img of [earth,jp,atlas]){img.onload=()=>draw();img.onerror=()=>msg('画像を読み込めません')}
 function msg(t,ms=2400){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',ms)}
 function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{warning='保存不可';msg('保存できません。設定から書き出せます')}}
-function valid(a){return a&&moneyOK(a)&&orderOK(a)&&["at","to","goal"].every(k=>typeof a[k]==="string")&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=6)&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
-try{let a=JSON.parse(localStorage.getItem(key));if(!a)save();if(a){if(!valid(a))throw Error();s=a}}catch{msg('保存状態を読めません。初期位置から開始')}
+function valid(a){return a&&moneyOK(a)&&orderOK(a)&&duoOK(a)&&["at","to","goal"].every(k=>typeof a[k]==="string")&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=12)&&a.fix<=6&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
 function clamp(v,l,u){return Math.max(l,Math.min(u,v))}
 function at(id){return nodes[id]}
 function pos(n){return [w*.5+dx(n.x-x)*z,h*.5+(n.y-y)*z*1.2]}
@@ -68,11 +67,12 @@ function draw(){
  let r=active?10:clamp(scale*10,n.city?3:1.5,n.city?10:7)
  if(ok){dot(a,b,17,'#ffdc5388');dot(a,b,14,'#ffcc24')}
  if(id===s.to)dot(a,b,16,'#ffe135')
- dot(a,b,r+1.5,'#132437');dot(a,b,r,'#fff7dd');dot(a,b,r*.76,n.city?'#912e32':red(id)?'#f24643':'#2167a1')
+ dot(a,b,r+1.5,'#132437');dot(a,b,r,'#fff7dd');dot(a,b,r*.76,n.city?'#912e32':yellow(id)?'#ffd434':red(id)?'#f24643':'#2167a1')
  if(id===s.goal&&(!s.stop?.hit||s.stop.committed&&document.querySelector(".drawCard .greet")?.textContent)){line([[a,b-7],[a,b-50]],'#3b271c',4);line([[a,b-49],[a+28,b-41],[a,b-32]],'#ffe895',2);g.fillStyle='#ffc135';g.fill()}
  if((active&&n.city)||id===s.to||id===s.at||(n.city&&scale>.42&&!tagged.some(([p,q])=>Math.abs(a-p)<80&&Math.abs(b-q)<32))){
  tagged.push([a,b]);label(id,a,b+25,active?'#ffdc90':'#122b40f2',active?'#222d39':'white')}
  }
+ if(s.other){let [xx,yy]=pos(at(s.other.at));label((3-s.pid)+'P',xx+(s.at===s.other.at?53:22),yy-16,s.pid===1?'#235897':'#ac3e2a')}
  let [a,b]=pos(token||at(s.at)),m=token?.mode||s.ride
  if(z>5||token){dot(a,b,4,'#e33b26');sprite(m==='陸'?0:m==='海'?1:2,a,b-24,60,token?.flip,token?.angle)}
  else dot(a,b,7,'#f54433')
@@ -83,8 +83,8 @@ function refresh(){
  let p=at(s.at),q=at(s.goal),arrow='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(q.y-p.y,dx(q.x-p.x))*4/Math.PI)+8)%8]
  let month=s.turn-(s.stop?1:0);$('#time').innerHTML=(1+Math.floor(month/12))+'年 '+(1+(month+3)%12)+'月 ・ 資産 ▸<small>'+yen(s.cash)+'</small>'
  $('#goal').innerHTML=s.stop?.hit?'次の目的地は確定後':'<small>目的地　'+arrow+' あと '+d[s.at]+'マス</small>'+s.goal
- $('#pin').innerHTML='<small>'+local(s.at,month+1).season+' ・ '+({陸:'鉄道',空:'空路',海:'海路'})[s.ride]+'</small>'+s.at
- $('#tip').textContent=selected?s.to+' '+local(s.to,s.turn+1).season+' '+(red(s.to)?'⚠ 赤マス支出':kind(s.to))+'　'+[...new Set(selected.slice(1).map((v,i)=>mode(selected[i],v)))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?s.roll+' の目　金枠の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
+ $('#pin').className='p'+s.pid;$('#cards').hidden=!!s.roll;$('#cards').textContent='カード '+s.hand.length;$('#cards').disabled=!!s.played;$('#pin').innerHTML='<small>'+s.pid+'P '+local(s.at,month+1).season+' ・ '+({陸:'鉄道',空:'空路',海:'海路'})[s.ride]+'</small>'+s.at
+ $('#tip').textContent=selected?s.to+' '+local(s.to,s.turn+1).season+' '+(red(s.to)?'⚠ 赤マス支出':kind(s.to))+'　'+[...new Set(selected.slice(1).map((v,i)=>mode(selected[i],v)))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?(s.played==='express'&&s.dice?.length===2?s.dice.join('＋')+'＝':'')+s.roll+' の目　金枠の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
  $('#options').hidden=!opts.size;$('#action').textContent=selected?'移動決定':s.roll?opts.size?'おすすめ':'手番終了':'⚄ サイコロ'
  let count=opts.get(s.to)?.length||0;$('#alt').hidden=count<2;$('#alt').textContent='経路 '+(s.index+1)+'/'+count
  draw()
@@ -129,11 +129,11 @@ $('#action').onclick=async()=>{
 }
 $('#alt').onclick=()=>{s.index=(s.index+1)%opts.get(s.to).length;refresh();fit(selected);save()}
 function panel(t,html){$('#close').hidden=false;$("#close").textContent="閉じる";closeFan();$('#title').textContent=t;$('#body').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
-$('#close').onclick=finish;$('#time').onclick=account;modal.oncancel=e=>{e.preventDefault();if(s.stop?.undo?.length)undo(false);else finish()}
+$('#close').onclick=finish;$('#time').onclick=account;modal.oncancel=e=>{e.preventDefault();if($('#solo')||$('#ready'))return;if($('#body [data-use]'))return stopPanel();if(s.stop?.undo?.length)undo(false);else finish()}
 $('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+' ・'+kind(id)+' '+local(id,s.turn+1).season+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?mode(p[i-1],a)+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
 $('#help').onclick=()=>{
  let best=sorted()[0],safe=sorted().find(id=>!red(id)),city=sorted().find(id=>at(id).city&&id!==best)
- panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V003.2 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
+ panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V004 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
  if(best&&red(best)&&safe){
   $('#suggest').insertAdjacentHTML('afterend','<button id="detour">赤を避ける</button>')
   $('#detour').onclick=()=>choose(safe)
@@ -143,17 +143,22 @@ $('#help').onclick=()=>{
 $('#menu').onclick=()=>$('#fan').hidden=!$('#fan').hidden
 $('#config').onclick=()=>{
  let select=(id,title,list,v)=>'<label>'+title+'<select id="'+id+'">'+list.map(q=>{let [a,b]=Array.isArray(q)?q:[q,q];return '<option value="'+a+'" '+(a===v?'selected':'')+'>'+b+'</option>'}).join('')+'</select></label>'
- panel('設定・デバッグ　V003.2',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
+ panel('設定・デバッグ　V004',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><button id="mode">人数選択</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
  function apply(){modal.close();refresh();resize();if(selected)fit(selected);save()}
- $('#apply').onclick=()=>{let a=$('#start').value,b=$('#end').value,f=+$('#fix').value;if(a===b){$('#hint').textContent='現在地と別の目的地を指定してください';return}
+ $('#apply').onclick=()=>{let a=$('#start').value,b=$('#end').value,f=+$('#fix').value;if(a===b||s.other?.at===b){$('#hint').textContent='プレイヤーのいない目的地を指定してください';return}
  if(a!==s.at||b!==s.goal||f!==s.fix)Object.assign(s,{at:a,goal:b,leg:a!==s.at||b!==s.goal?distances(a)[b]:s.leg??0,fix:f,roll:0,to:'',index:0,ride:'陸'})
  for(let k of ['speed','quality','sound','zoom'])s[k]=+$('#'+k).value;apply()}
- $('#reset').onclick=()=>{if(confirm('資産・月・到着記録と設定を初期化しますか？')){s={...base,...world()};apply()}}
- $('#out').onclick=()=>{let a=document.createElement('a');a.download='WC0032_save.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({key,s})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+ $('#mode').onclick=()=>{save();startScreen()}
+ $('#reset').onclick=()=>{if(confirm('資産・月・到着記録と設定を初期化しますか？')){s=fresh(!!s.other);apply()}}
+ $('#out').onclick=()=>{let a=document.createElement('a');a.download=s.other?'WC004_2P_save.json':'WC004_1P_save.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({key,s})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  $('#load').onclick=()=>$('#file').click()
- $('#file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>18000)throw Error();let v=JSON.parse(await f.text());let refund=migrate(v);if(["wc003","wc0031"].includes(v.key))v.key=key;if(v.key==="wc0011"&&v.s){v.s={...v.s,cash:1000,owned:{},stop:null};v.key=key}if(!v.s.realm)v.s={...v.s,...world()};if(v.key!==key||!valid(v.s)||!['at','goal','to'].every(k=>typeof v.s[k]==='string'))throw Error()
+ $('#file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>18000)throw Error();let v=JSON.parse(await f.text());if(!['wc004','wc004pair'].includes(v.key)){
+   if(s.other)throw Error()
+   v.s={...v.s,hand:['express','half'],pid:1,other:null}
+  }
+  let refund=migrate(v);if(["wc003","wc0031","wc0032"].includes(v.key))v.key=key;if(v.key==="wc0011"&&v.s){v.s={...v.s,cash:1000,owned:{},stop:null};v.key=key}if(!v.s.realm)v.s={...v.s,...world()};if(v.key!==key||!!v.s.other!==!!s.other||!valid(v.s)||!['at','goal','to'].every(k=>typeof v.s[k]==='string'))throw Error()
  if(confirm('現在の進行を保存ファイルで置き換えますか？'+(refund?' 旧増資額の差額 '+yen(refund)+' を現金に戻します。':''))){s=v.s;apply();resumeStop()}
- }catch{$('#hint').textContent='対応する保存ファイルを指定してください'}}
+ }catch{$('#hint').textContent='同じ人数の保存ファイルを指定してください'}}
 }
 $('#pin').onclick=()=>{closeFan();focus(s.at)};$('#goal').onclick=()=>{closeFan();focus(s.goal)}
 $('#world').onclick=()=>{closeFan();x=30;y=-11;z=min;draw()}
@@ -173,4 +178,4 @@ let best=25,id
 for(let n of Object.values(nodes)){let [a,b]=pos(n),l=Math.hypot(e.offsetX-a,e.offsetY-b);if(l<best){best=l;id=n.id}}
 if(!id)return
 if(opts.has(id))choose(id);else{focus(id);msg(id+'　'+(s.roll?'この出目では停まれません':'目的地まで '+d[id]+'マス'))}}
-window.onresize=resize;refresh();resize();resumeStop()
+$('#cards').onclick=cards;window.onresize=resize;refresh();resize();startScreen()
