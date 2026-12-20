@@ -74,12 +74,24 @@ const stock=`下町もんじゃ店 築地の鮮魚市場 湾岸放送局
 キウイ直売所 羊毛工場 帆船マリーナ`.split('\n').map(line=>line.split(' '))
 if(stock.length!==cities.length||stock.some(row=>row.length!==3))throw Error('物件データ不整合')
 const cost=[0,1,2,3,4,5],gain=[0,1,1.75,3,5,8]
+const epochs=[
+ ['原始','徒歩','丸木舟','遠征','採集地 狩猟小屋 黒曜石工房'],
+ ['古代','馬車','帆船','隊商','穀物畑 青銅工房 交易所'],
+ ['中世','騎馬','帆船','隊商','荘園 織物工房 城塞市場'],
+ ['産業','鉄道','汽船','飛行船','農場 製糸工場 蒸気機関工場'],
+ ['現代','鉄道','海路','空路',''],
+ ['宇宙','磁気鉄道','高速船','軌道船','水耕農園 軌道港 月面開発社']]
+function eraIndex(){return typeof s!=="undefined"&&s.chronicle?Math.min(5,Math.floor(Math.max(0,s.turn-(s.stop?1:0))/36)):4}
+function epoch(){return epochs[eraIndex()]}
+function transport(m){return epoch()[{陸:1,海:2,空:3}[m]]}
+function opened(i){return [24,36,48,60,72,72][i]}
 function book(city,owned=s.owned){
  const i=cities.indexOf(city), monopoly=stock[i].every((_,j)=>owned[3*i+j])
  const result=stock[i].map((name,j)=>{
   const k=3*i+j,lv=owned[k]||0,price=[1000,4000,16000][j]+[200,1000,4000][j]*((i+2*j)%3)
   const protectedAsset=/(農場|農園|牧場|牧草地|茶園|田んぼ|いかだ|養殖場|みかん園|りんご園|ぶどう園|オリーブ園)$/.test(name)
   const profit=protectedAsset?price*.06:[400,800,1600][j]+((i+j)%4)*[40,80,160][j]
+  if(eraIndex()!==4)name=city+'・'+(protectedAsset?['採集地','穀物畑','荘園','農場','','水耕農園'][eraIndex()]+(j+1):epoch()[4].split(' ')[j])
   return {name,k,lv,protectedAsset,value:price*cost[lv],income:Math.round(profit*gain[lv]*(monopoly?1.5:1)),pay:lv===5?0:price*(cost[lv+1]-cost[lv])}
  })
  if(city==='岡山'&&owned[216]){
@@ -120,8 +132,10 @@ function pick(list){return list[Math.floor(Math.random()*list.length)]}
 function nextCity(history,dist,exclude){
  const here=zone[history.at(-1)],leave=zone[history.at(-2)]===here
  const all=cities.filter(c=>c!==exclude&&!history.slice(-5).includes(c)&&(!leave||zone[c]!==here)&&dist[c]>=6)
- const near=all.filter(c=>dist[c]<=49)
- const pool=near.length?near:all
+ const unlocked=all.filter(c=>(cities.indexOf(c)*37+31)%72<opened(eraIndex()))
+ const available=unlocked.length?unlocked:all
+ const near=available.filter(c=>dist[c]<=49)
+ const pool=near.length?near:available
  const groups=[...new Set(pool.map(c=>zone[c]))],past=new Set(history.map(c=>zone[c]))
  const region=pick(groups.flatMap(r=>Array(r===here?1:past.has(r)?3:5).fill(r)))
  const options=pool.filter(c=>zone[c]===region)
@@ -494,11 +508,11 @@ const ident=n=>n+'P '+(player(n).name||palette[player(n).c]).slice(0,8).replace(
 function paintPlayers(){
  const el=$('#playerColors')||document.head.appendChild(document.createElement('style'))
  el.id='playerColors'
- el.textContent=[1,2].map(n=>'.p'+n+'{--player:'+light[player(n).c]+'!important}').join('')+'#cube span{box-shadow:inset 0 0 0 5px '+ink[player(s.pid).c]+'}#pin{border-bottom:5px solid '+ink[player(s.pid).c]+'}'
+ el.textContent=[1,2].map(n=>'.p'+n+'{--player:'+light[player(n).c]+'!important}').join('')+'.die span{box-shadow:inset 0 0 0 5px '+ink[player(s.pid).c]+'}#pin{border-bottom:5px solid '+ink[player(s.pid).c]+'}'
 }
-function setup(){
+function setup(initial=false){
  const ns=s.other?[1,2]:[1]
- panel('名前とカラー',ns.map(n=>'<div class="profile">'+n+'P <input maxlength="8" placeholder="名前（任意）" id="name'+n+'"><select id="color'+n+'">'+palette.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')+'</select></div>').join('')+'<div id="warn"></div><button class="gold full" id="begin">決定</button>')
+ panel('名前とカラー',(initial===true?'<label>時代<select id="era"><option value="1">年代記 ・ 3年ごとに進化</option><option value="0">現代固定</option></select></label><small>原始から宇宙へ。物件名と乗り物が変わり、目的地候補が増えます。</small>':'')+ns.map(n=>'<div class="profile">'+n+'P <input maxlength="8" placeholder="名前（任意）" id="name'+n+'"><select id="color'+n+'">'+palette.map((a,i)=>'<option value="'+i+'">'+a+'</option>').join('')+'</select></div>').join('')+'<div id="warn"></div><button class="gold full" id="begin">決定</button>')
  for(const n of ns){
   const sel=$('#color'+n)
   $('#name'+n).value=player(n).name
@@ -509,6 +523,7 @@ function setup(){
  $('#begin').onclick=()=>{
   const list=ns.map(n=>({name:$('#name'+n).value.trim().replace(/[&<>"']/g,''),c:+$('#color'+n).value}))
   if(list[1]?.c===list[0].c){$('#warn').textContent='別々の色を選んでね';return}
+  if($('#era'))s.chronicle=$('#era').value==='1'
   s.profiles=list;save();modal.close();refresh()
  }
 }
@@ -537,7 +552,7 @@ function duoOK(a){
  return typeof o.at==='string'&&Object.hasOwn(nodes,o.at)&&o.at!==a.goal&&hand(o.hand)&&Number.isSafeInteger(o.hits)&&o.hits>=0&&['陸','海','空'].includes(o.ride)&&moneyOK({...a,owned:o.owned,cash:o.cash,stop:null})&&!Object.keys(o.owned).some(k=>a.owned[k])
 }
 function startScreen(){
- panel('WORLD CHRONICLE　V004.1','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 名前と色を選べます</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
+ panel('WORLD CHRONICLE　V004.2','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 名前と色を選べます</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
  $('#close').hidden=true
  for(const two of [false,true])$(two?'#pair':'#solo').onclick=()=>{
   let k=two?'wc004pair':'wc004'
@@ -548,7 +563,7 @@ function startScreen(){
    if(!valid(state)||!!state.other!==two)throw Error()
    key=k;s=state
   }catch{msg('このモードの保存データを読めません');return}
-  modal.close();save();refresh();resize();if(selected)fit(selected);if(!data)setup();else resumeStop()
+  modal.close();save();refresh();resize();if(selected)fit(selected);if(!data)setup(true);else resumeStop()
  }
 }
 function rankHTML(annual){
@@ -585,7 +600,7 @@ function endTurn(){
 function handover(){
  const report=s.yearReport
  if(report){
-  panel(s.turn/12+'年目　3月決算 ・ 総資産順位',rankHTML(true)+'<small>配当受取後の総資産で集計。新年度のカードを配布しました（満杯の場合を除く）。</small>')
+  panel(s.turn/12+'年目　3月決算 ・ 総資産順位',rankHTML(true)+(s.chronicle&&s.turn%36===0&&s.turn<=180?'<div class="award">新時代へ　'+epochs[eraIndex()-1][0]+' → '+epoch()[0]+'<br>'+epoch().slice(1,4).join(' ・ ')+'<br>目的地候補 '+opened(eraIndex())+'都市</div>':'')+'<small>配当受取後の総資産で集計。新年度のカードを配布しました（満杯の場合を除く）。</small>')
   fanfare(660)
  }else{
   panel('交代の時間　｜　'+(1+Math.floor(s.turn/12))+'年 '+(1+(s.turn+3)%12)+'月','<div class="pass p'+s.pid+'"><strong>'+ident(s.pid)+' の番です</strong><p>次の人に渡してね</p>'+s.at+' → '+s.goal+'　あと '+d[s.at]+'マス<br><small>相手の現在地　'+s.other.at+'</small></div>')
@@ -607,7 +622,7 @@ function cards(){
  }
  for(const b of modal.querySelectorAll('[data-card]'))b.onclick=()=>{
   const i=+b.dataset.card,id=s.hand[i]
-  function execute(n){
+  async function execute(n){
    if(s.roll||s.played||s.hand[i]!==id)return
    s.hand.splice(i,1);s.played=id
    if(id==='debt')for(const p of [s,s.other].filter(Boolean))p.cash=Math.max(p.cash,0)
@@ -615,6 +630,10 @@ function cards(){
    if(id==='guide'||id==='express'){
     s.dice=n?[n]:[1,2].map(()=>s.fix||1+Math.floor(Math.random()*6))
     s.roll=s.dice.reduce((a,b)=>a+b)
+    if(id==='express'){
+     save();lock(true)
+     try{await showDice(s.dice)}finally{lock(false)}
+    }
     refresh();fit([s.at,...opts.keys()])
    }else refresh()
    tone(690);save();msg(types[id][0]+'　'+(s.roll?s.dice.join(' ＋ ')+' → '+s.roll+'マス':'サイコロを振ろう'))

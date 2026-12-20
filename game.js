@@ -60,8 +60,8 @@ function draw(){
  }}
  for(let e of edges)rail(e.a,e.b,e.mode)
  if(selected)for(let i=1;i<selected.length;i++)rail(selected[i-1],selected[i],null,true)
- let tagged=[]
- for(let [n,a,b] of visible.sort(([l],[r])=>+(opts.has(r.id)||r.id===s.goal||r.id===s.at)-+(opts.has(l.id)||l.id===s.goal||l.id===s.at))){
+ let tagged=[],priority=id=>id===s.to?4:id===s.at?3:id===s.goal?2:+opts.has(id)
+ for(let [n,a,b] of visible.sort(([l],[r])=>priority(r.id)-priority(l.id))){
  let id=n.id,ok=opts.has(id),active=ok||id===s.goal||id===s.at,scale=z/autoScale(id)
  if(!active&&scale<.21&&!n.city)continue
  let r=active?10:clamp(scale*10,n.city?3:1.5,n.city?10:7)
@@ -69,22 +69,24 @@ function draw(){
  if(id===s.to)dot(a,b,16,'#ffe135')
  dot(a,b,r+1.5,'#132437');dot(a,b,r,'#fff7dd');dot(a,b,r*.76,n.city?'#912e32':yellow(id)?'#ffd434':red(id)?'#f24643':'#2167a1')
  if(id===s.goal&&(!s.stop?.hit||s.stop.committed&&document.querySelector(".drawCard .greet")?.textContent)){line([[a,b-7],[a,b-50]],'#3b271c',4);line([[a,b-49],[a+28,b-41],[a,b-32]],'#ffe895',2);g.fillStyle='#ffc135';g.fill()}
- if((active&&n.city)||id===s.to||id===s.at||(n.city&&scale>.42&&!tagged.some(([p,q])=>Math.abs(a-p)<80&&Math.abs(b-q)<32))){
- tagged.push([a,b]);label(id,a,b+25,active?'#ffdc90':'#122b40f2',active?'#222d39':'white')}
+ if((id===s.to||id===s.at||n.city&&(active||scale>.42))&&!tagged.some(([p,q])=>Math.abs(a-p)<80&&Math.abs(b-q)<32)){
+ tagged.push([a,b,id,active])}
+ }
+ for(let [a,b,id,active] of tagged){label(id,a,b+25,active?'#ffdc90':'#122b40f2',active?'#222d39':'white')
  }
  if(s.other){let [xx,yy]=pos(at(s.other.at));label((3-s.pid)+'P',xx+(s.at===s.other.at?53:22),yy-16,ink[player(3-s.pid).c])}
  let [a,b]=pos(token||at(s.at)),m=token?.mode||s.ride
- if(z>5||token){dot(a,b,9,'white');dot(a,b,7,ink[player(s.pid).c]);vehicle(m==='陸'?0:m==='海'?1:2,a,b-24,60,token?.flip,token?.angle)}
+ if(z>5||token){dot(a,b,9,'white');dot(a,b,7,ink[player(s.pid).c]);if(eraIndex()!==4){g.save();g.font='29px sans-serif';g.textAlign='center';g.fillText(Array.from(['🚶🛶🏔','🐎⛵🐫','🐎⛵🐫','🚂🚢🎈','','🚄🚤🚀'][eraIndex()])[{陸:0,海:1,空:2}[m]],a,b-12);g.restore()}else vehicle(m==='陸'?0:m==='海'?1:2,a,b-24,60,token?.flip,token?.angle)}
  else dot(a,b,7,ink[player(s.pid).c])
 }
 function sorted(){return [...opts.keys()].sort((a,b)=>d[a]-d[b]||Number(red(a))-Number(red(b))||Number(at(b).city)-Number(at(a).city))}
 function refresh(){
  d=distances(s.goal);opts=routes(s.at,s.roll);selected=opts.get(s.to)?.[s.index]
- let p=at(s.at),q=at(s.goal),arrow='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(q.y-p.y,dx(q.x-p.x))*4/Math.PI)+8)%8]
+ let origin=selected?s.to:s.at,p=at(origin),q=at(s.goal),arrow='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(q.y-p.y,dx(q.x-p.x))*4/Math.PI)+8)%8]
  let month=s.turn-(s.stop?1:0);$('#time').innerHTML=(1+Math.floor(month/12))+'年 '+(1+(month+3)%12)+'月 ・ 資産 ▸<small>'+yen(s.cash)+'</small>'
- $('#goal').innerHTML=s.stop?.hit?'次の目的地は確定後':'<small>目的地　'+arrow+' あと '+d[s.at]+'マス</small>'+s.goal
- $('#pin').className='p'+s.pid;paintPlayers();$('#cards').hidden=false;$('#cards').textContent='カード '+s.hand.length;$('#cards').disabled=false;$('#pin').innerHTML='<small>'+ident(s.pid)+' '+local(s.at,month+1).season+' ・ '+({陸:'鉄道',空:'空路',海:'海路'})[s.ride]+'</small>'+s.at
- $('#tip').textContent=selected?s.to+' '+local(s.to,s.turn+1).season+' '+(red(s.to)?'⚠ 赤マス支出':kind(s.to))+'　'+[...new Set(selected.slice(1).map((v,i)=>mode(selected[i],v)))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?(s.played==='express'&&s.dice?.length===2?s.dice.join('＋')+'＝':'')+s.roll+' の目　金枠の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
+ $('#goal').innerHTML=s.stop?.hit?'次の目的地は確定後':'<small>'+(selected?'移動後':'現在地')+' '+(d[origin]?arrow+' 最短'+d[origin]+'マス':'到着！')+'</small>'+s.goal
+ $('#pin').className='p'+s.pid;paintPlayers();$('#cards').hidden=false;$('#cards').textContent='カード '+s.hand.length;$('#cards').disabled=false;$('#pin').innerHTML='<small>'+ident(s.pid)+' '+local(s.at,month+1).season+' ・ '+(s.chronicle?epoch()[0]+' ':'')+transport(s.ride)+'</small>'+s.at
+ $('#tip').textContent=selected?s.to+' '+local(s.to,s.turn+1).season+' '+(red(s.to)?'⚠ 赤マス支出':kind(s.to))+'　'+[...new Set(selected.slice(1).map((v,i)=>transport(mode(selected[i],v))))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?(s.played==='express'&&s.dice?.length===2?s.dice.join('＋')+'＝':'')+s.roll+' の目　金枠の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
  $('#options').hidden=!opts.size;$('#action').textContent=selected?'移動決定':s.roll?opts.size?'おすすめ':'手番終了':'⚄ サイコロ'
  let count=opts.get(s.to)?.length||0;$('#alt').hidden=count<2;$('#alt').textContent='経路 '+(s.index+1)+'/'+count
  draw()
@@ -121,19 +123,18 @@ $('#action').onclick=async()=>{
  lock(true)
  try{if(!s.roll){
  s.roll=s.fix||1+Math.floor(Math.random()*6);save()
- tone(330);let [a,b]=faces[s.roll-1];$('#roll').hidden=false
- await anim(820,t=>{let k=Math.pow(1-Math.min(t/.83,1),1.5);$('#cube').style.transform='translateY('+(-70*Math.abs(Math.sin(t*Math.PI*2))*(1-t))+'px) rotateY('+(k*720-b)+'deg) rotateX('+(k*720-a)+'deg)'})
- $('#roll').hidden=true;refresh();if(s.zoom)fit([s.at,...opts.keys()]);else focus(s.at,z)
+ await showDice([s.roll])
+ refresh();if(s.zoom)fit([s.at,...opts.keys()]);else focus(s.at,z)
  tone(opts.has(s.goal)?990:520,.23);if(opts.has(s.goal))msg('目的地にぴったり行ける！')
  }else await move()}finally{lock(false);if(s.stop)stopPanel()}
 }
 $('#alt').onclick=()=>{s.index=(s.index+1)%opts.get(s.to).length;refresh();fit(selected);save()}
 function panel(t,html){$('#close').hidden=false;$("#close").textContent="閉じる";closeFan();$('#title').textContent=t;$('#body').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
 $('#close').onclick=finish;$('#time').onclick=account;modal.oncancel=e=>{e.preventDefault();if($('#solo')||$('#ready'))return;if($('#body [data-use]'))return stopPanel();if(s.stop?.undo?.length)undo(false);else finish()}
-$('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+' ・'+kind(id)+' '+local(id,s.turn+1).season+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?mode(p[i-1],a)+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
+$('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+' ・'+kind(id)+' '+local(id,s.turn+1).season+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?transport(mode(p[i-1],a))+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
 $('#help').onclick=()=>{
  let best=sorted()[0],safe=sorted().find(id=>!red(id)),city=sorted().find(id=>at(id).city&&id!==best)
- panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V004.1 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
+ panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V004.2 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
  if(best&&red(best)&&safe){
   $('#suggest').insertAdjacentHTML('afterend','<button id="detour">赤を避ける</button>')
   $('#detour').onclick=()=>choose(safe)
@@ -143,14 +144,14 @@ $('#help').onclick=()=>{
 $('#menu').onclick=()=>$('#fan').hidden=!$('#fan').hidden
 $('#config').onclick=()=>{
  let select=(id,title,list,v)=>'<label>'+title+'<select id="'+id+'">'+list.map(q=>{let [a,b]=Array.isArray(q)?q:[q,q];return '<option value="'+a+'" '+(a===v?'selected':'')+'>'+b+'</option>'}).join('')+'</select></label>'
- panel('設定・デバッグ　V004.1',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><button id="profiles">名前とカラー</button><button id="mode">人数選択</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
+ panel('設定・デバッグ　V004.2',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><button id="profiles">名前とカラー</button><button id="mode">人数選択</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
  function apply(){modal.close();refresh();resize();if(selected)fit(selected);save()}
  $('#apply').onclick=()=>{let a=$('#start').value,b=$('#end').value,f=+$('#fix').value;if(a===b||s.other?.at===b){$('#hint').textContent='プレイヤーのいない目的地を指定してください';return}
  if(a!==s.at||b!==s.goal||f!==s.fix)Object.assign(s,{at:a,goal:b,leg:a!==s.at||b!==s.goal?distances(a)[b]:s.leg??0,fix:f,roll:0,to:'',index:0,ride:'陸'})
  for(let k of ['speed','quality','sound','zoom'])s[k]=+$('#'+k).value;apply()}
  $('#profiles').onclick=setup
  $('#mode').onclick=()=>{save();startScreen()}
- $('#reset').onclick=()=>{if(confirm('資産・月・到着記録と設定を初期化しますか？')){s=fresh(!!s.other);apply();setup()}}
+ $('#reset').onclick=()=>{if(confirm('資産・月・到着記録と設定を初期化しますか？')){s=fresh(!!s.other);apply();setup(true)}}
  $('#out').onclick=()=>{let a=document.createElement('a');a.download=s.other?'WC004_2P_save.json':'WC004_1P_save.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({key,s})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
  $('#load').onclick=()=>$('#file').click()
  $('#file').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(f.size>18000)throw Error();let v=JSON.parse(await f.text());if(!['wc004','wc004pair'].includes(v.key)){
@@ -180,3 +181,16 @@ for(let n of Object.values(nodes)){let [a,b]=pos(n),l=Math.hypot(e.offsetX-a,e.o
 if(!id)return
 if(opts.has(id))choose(id);else{focus(id);msg(id+'　'+(s.roll?'この出目では停まれません':'目的地まで '+d[id]+'マス'))}}
 $('#cards').onclick=cards;window.onresize=resize;refresh();resize();startScreen()
+
+async function showDice(values){
+ const layer=$('#roll'),first=$('#cube'),dice=[first]
+ if(values.length===2){const second=first.cloneNode(true);second.removeAttribute('id');layer.append(second);dice.push(second)}
+ layer.hidden=false
+ try{
+  tone(330)
+  await anim(values.length===2?1050:820,t=>dice.forEach((el,i)=>{
+   const [a,b]=faces[values[i]-1],r=Math.min(1,t/(i?.87:.76)),k=(1-r)**1.5
+   el.style.transform='translateY('+(-70*Math.abs(Math.sin(r*Math.PI*2))*(1-r))+'px) rotateY('+(k*(i?-720:720)-b)+'deg) rotateX('+(k*720-a)+'deg)'
+  }))
+ }finally{layer.hidden=true;dice[1]?.remove()}
+}
