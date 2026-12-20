@@ -7,7 +7,11 @@ earth.src='earth.webp';jp.src='jp.webp';atlas.src='atlas.webp'
 for(let img of [earth,jp,atlas]){img.onload=()=>draw();img.onerror=()=>msg('画像を読み込めません')}
 function msg(t,ms=2400){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',ms)}
 function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{warning='保存不可';msg('保存できません。設定から書き出せます')}}
-function valid(a){return a&&moneyOK(a)&&orderOK(a)&&duoOK(a)&&["at","to","goal"].every(k=>typeof a[k]==="string")&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=12)&&a.fix<=6&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
+function valid(a){
+ if(!a||a.builder&&![1,2].includes(a.builder)||a.years!==undefined&&(!Object.hasOwn(spans,a.years)||!Number.isInteger(a.years)||!Number.isInteger(a.stage)||a.stage<0||a.stage>6))return false
+ try{activate(a);return Object.hasOwn(live,a.at)&&Object.hasOwn(live,a.goal)&&(!a.other||Object.hasOwn(live,a.other.at))&&validBase(a)}finally{activate(s)}
+}
+function validBase(a){return a&&moneyOK(a)&&orderOK(a)&&duoOK(a)&&["at","to","goal"].every(k=>typeof a[k]==="string")&&Object.hasOwn(nodes,a.at)&&cities.includes(a.goal)&&a.at!==a.goal&&[a.roll,a.fix].every(n=>Number.isInteger(n)&&n>=0&&n<=12)&&a.fix<=6&&[a.turn,a.hits,a.index].every(n=>Number.isSafeInteger(n)&&n>=0)&&a.hits<=a.turn&&(!a.to||!!routes(a.at,a.roll).get(a.to)?.[a.index])&&[0,.5,1].includes(a.speed)&&[a.quality,a.zoom,a.sound].every(v=>[0,1].includes(v))&&['陸','海','空'].includes(a.ride)}
 function clamp(v,l,u){return Math.max(l,Math.min(u,v))}
 function at(id){return nodes[id]}
 function pos(n){return [w*.5+dx(n.x-x)*z,h*.5+(n.y-y)*z*1.2]}
@@ -37,14 +41,18 @@ function draw(){
  if(earth.naturalWidth)g.drawImage(earth,ox-180*z,oy-108*z,360*z,216*z)
  if(detail&&jp.naturalWidth){g.globalAlpha=detail;g.drawImage(jp,ox+125*z,oy-56.4*z,23*z,26.4*z);g.globalAlpha=1}
  }
- let visible=Object.values(nodes).map(n=>[n,...pos(n)]).filter(([n,a,b])=>a>-110&&b>-110&&a<w+110&&b<h+110)
+ if(s.years&&!s.stage){
+ const tint=g.createLinearGradient(0,0,w,h);tint.addColorStop(0,'#97693255');tint.addColorStop(.55,'#788b3944');tint.addColorStop(1,'#d4aa6955');g.fillStyle=tint;g.fillRect(0,0,w,h)
+ for(let i=0;i<36;i++){const [a,b]=pos({x:43.8+(i*37%31)*.09,y:-34.3+(i*19%29)*.079});if(z>32)sprite(i%6?12:13,a,b,clamp(.29*z,16,57))}
+ }
+ let visible=Object.values(nodes).filter(n=>n.id in live).map(n=>[n,...pos(n)]).filter(([n,a,b])=>a>-110&&b>-110&&a<w+110&&b<h+110)
  if(s.quality&&z>6)for(let [i,lon,lat,size] of decor){let [a,b]=pos({x:lon,y:-lat});if(Math.abs(a-w/2)<w/2+95&&Math.abs(b-h/2)<h/2+95)sprite(i,a,b-10,size*clamp(z/(lon>130&&lon<145?120:20),.36,1.4))}
  let occupied=[]
  for(let [n,a,b] of visible.filter(v=>v[0].city).sort((u,v)=>+(v[0].id===s.at)-+(u[0].id===s.at))){
  const id=n.id,space=z/autoScale(id)
  if(space<.32||z<5||occupied.some(([p,q])=>Math.abs(a-p)<47&&Math.abs(b-q)<41))continue
  let size=clamp(61*space,31,78)
- sprite(art[id]??(cities.indexOf(id)<28?7:8),a+(id===s.at?size*.67:0),b-size*.55-5,size)
+ if(s.years&&s.stage<4)villageArt(a,b-size*.55-5,size);else sprite(art[id]??(cities.indexOf(id)<28?7:8),a+(id===s.at?size*.67:0),b-size*.55-5,size)
  occupied.push([a,b])
  }
  function rail(i,j,m,on=false){
@@ -55,10 +63,12 @@ function draw(){
  let l=a+shift,r=u2+shift;if(Math.max(l,r)<0||Math.min(l,r)>w||Math.min(b,v)>h||Math.max(b,v)<0)continue
  let pts=[[l,b],[r,v]]
  if(on){line(pts,'#5a310a',8);line(pts,'white',7);line(pts,ink[player(s.pid).c],5)}
+ else if(m==='陸'&&s.years&&s.stage<4){line(pts,'#5b3d2488',6*th);line(pts,'#e9c68c',3*th)}
+ else if(m==='海'&&s.years&&!s.stage){line(pts,'#19607e',12*th);line(pts,'#5bb5c9',8*th)}
  else if(m==='陸'){line(pts,'#482f25',8*th);line(pts,'#efcca0',5*th);line(pts,'#533f35',4*th,[5*th,2*th])}
  else{line(pts,'#163d5788',3*th);line(pts,m==='空'?'#fff2cb':'#76eff8',2.6*th,m==='空'?[7,6]:[3,4])}
  }}
- for(let e of edges)rail(e.a,e.b,e.mode)
+ for(let e of roads)rail(e.a,e.b,e.mode)
  if(selected)for(let i=1;i<selected.length;i++)rail(selected[i-1],selected[i],null,true)
  let tagged=[],priority=id=>id===s.to?4:id===s.at?3:id===s.goal?2:+opts.has(id)
  for(let [n,a,b] of visible.sort(([l],[r])=>priority(r.id)-priority(l.id))){
@@ -76,14 +86,15 @@ function draw(){
  }
  if(s.other){let [xx,yy]=pos(at(s.other.at));label((3-s.pid)+'P',xx+(s.at===s.other.at?53:22),yy-16,ink[player(3-s.pid).c])}
  let [a,b]=pos(token||at(s.at)),m=token?.mode||s.ride
- if(z>5||token){dot(a,b,9,'white');dot(a,b,7,ink[player(s.pid).c]);if(eraIndex()!==4){g.save();g.font='29px sans-serif';g.textAlign='center';g.fillText(Array.from(['🚶🛶🏔','🐎⛵🐫','🐎⛵🐫','🚂🚢🎈','','🚄🚤🚀'][eraIndex()])[{陸:0,海:1,空:2}[m]],a,b-12);g.restore()}else vehicle(m==='陸'?0:m==='海'?1:2,a,b-24,60,token?.flip,token?.angle)}
+ if(z>5||token){dot(a,b,9,'white');dot(a,b,7,ink[player(s.pid).c]);if(eraIndex()!==4){g.save();g.font='29px sans-serif';g.textAlign='center';g.fillText(Array.from(['🚶🛶🚶','🐎⛵🐫','🐎⛵🐫','🚂🚢🎈','','🚄🚤🚀'][eraIndex()])[{陸:0,海:1,空:2}[m]],a,b-12);g.restore()}else vehicle(m==='陸'?0:m==='海'?1:2,a,b-24,60,token?.flip,token?.angle)}
  else dot(a,b,7,ink[player(s.pid).c])
 }
 function sorted(){return [...opts.keys()].sort((a,b)=>d[a]-d[b]||Number(red(a))-Number(red(b))||Number(at(b).city)-Number(at(a).city))}
 function refresh(){
+ activate(s)
  d=distances(s.goal);opts=routes(s.at,s.roll);selected=opts.get(s.to)?.[s.index]
  let origin=selected?s.to:s.at,p=at(origin),q=at(s.goal),arrow='→↘↓↙←↖↑↗'[(Math.round(Math.atan2(q.y-p.y,dx(q.x-p.x))*4/Math.PI)+8)%8]
- let month=s.turn-(s.stop?1:0);$('#time').innerHTML=(1+Math.floor(month/12))+'年 '+(1+(month+3)%12)+'月 ・ 資産 ▸<small>'+yen(s.cash)+'</small>'
+ let month=s.turn-(s.stop?1:0);$('#time').innerHTML=(1+Math.floor(month/12))+(s.years?'/'+s.years:'')+'年 '+(1+(month+3)%12)+'月 ・ 資産 ▸<small>'+yen(s.cash)+'</small>'
  $('#goal').innerHTML=s.stop?.hit?'次の目的地は確定後':'<small>'+(selected?'移動後':'現在地')+' '+(d[origin]?arrow+' 最短'+d[origin]+'マス':'到着！')+'</small>'+s.goal
  $('#pin').className='p'+s.pid;paintPlayers();$('#cards').hidden=false;$('#cards').textContent='カード '+s.hand.length;$('#cards').disabled=false;$('#pin').innerHTML='<small>'+ident(s.pid)+' '+local(s.at,month+1).season+' ・ '+(s.chronicle?epoch()[0]+' ':'')+transport(s.ride)+'</small>'+s.at
  $('#tip').textContent=selected?s.to+' '+local(s.to,s.turn+1).season+' '+(red(s.to)?'⚠ 赤マス支出':kind(s.to))+'　'+[...new Set(selected.slice(1).map((v,i)=>transport(mode(selected[i],v))))].join('→')+'　'+(s.to===s.goal?'到着！':selected.includes(s.goal)?'目的地通過':'残り '+d[s.to]+'マス'):s.roll?(s.played==='express'&&s.dice?.length===2?s.dice.join('＋')+'＝':'')+s.roll+' の目　金枠の '+opts.size+' 地点から選択':warning||(s.fix?'出目固定　'+s.fix:s.turn?'':'まずはサイコロを振ろう')
@@ -134,7 +145,18 @@ $('#close').onclick=finish;$('#time').onclick=account;modal.oncancel=e=>{e.preve
 $('#options').onclick=()=>{panel(s.roll+' マスの行き先',sorted().map(id=>'<button class="item" data-id="'+id+'">'+id+' ・'+kind(id)+' '+local(id,s.turn+1).season+'　'+(d[id]?'残り '+d[id]+'マス':'目的地')+'　'+opts.get(id).length+'経路<small>'+opts.get(id)[0].map((a,i,p)=>i?transport(mode(p[i-1],a))+' '+a:a).join(' › ')+'</small></button>').join(''));for(let el of document.querySelectorAll('.item'))el.onclick=()=>choose(el.dataset.id)}
 $('#help').onclick=()=>{
  let best=sorted()[0],safe=sorted().find(id=>!red(id)),city=sorted().find(id=>at(id).city&&id!==best)
- panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>実線は鉄道、水色の点線は海路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V004.2 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
+ panel('作戦会議','<div class="award">'+climateHint(s.to||best||s.goal)+'</div><p><i></i><b>紅井 アカネ</b><br>'+(s.roll?(opts.has(s.goal)?s.goal+'に到着できますよ！':city?'寄り道なら'+city+'へ！ ここから行ける街ですよ。':'金枠のマスをタップして経路を見ましょう！'):'目的地は'+s.goal+'！ 右下のサイコロから出発しましょう。')+'</p><p><i class="rei"></i><b>蒼井 レイ</b><br>'+(best&&red(best)?'最短は赤マスです。'+(safe?safe+'ならあと'+d[safe]+'マスで支出を避けられます。':'どの候補も赤マスです。'):best?'最短候補は'+best+'。移動後は残り'+d[best]+'マスです。':'最短であと'+d[s.at]+'マス。目的地を通過しても到着にはなりません。')+'</p><button id="suggest">'+(best?'おすすめ経路を表示':'目的地を見る')+'</button><p>土の道や線路は陸路、水色は水路、白の破線は空路です。どの路線も無料。移動中はタップで早送りできます。</p><small>V004.3 物件ごとに停車1回につき購入か増資を1回。夏は青が有利で、冬は赤に注意。</small>')
+ if(s.years){
+  const left=spans[s.years].slice(0,s.stage+1).reduce((a,b)=>a+b)-Math.floor(s.turn/12)
+  $('#suggest').insertAdjacentHTML('beforebegin','<section>'+epoch()[0]+' ・ '+places.length+'拠点<br>'+news[s.stage]+'<br>'+(s.stage<6?'あと'+left+'回の決算で'+periods[s.stage+1][0]+'へ':left>0?'最終決算まであと'+left+'年':'延長戦')+'</section>')
+  if(s.stage===3){
+   $('#suggest').insertAdjacentHTML('beforebegin',s.builder?'<section>'+ident(s.builder)+'が運河を開拓済み</section>':'<section>スエズ・パナマ運河を全員に早期開放。産業時代には無料で開通します。<button id="canals" '+(s.roll||s.cash<1000?'disabled':'')+'>出目前に開拓 ・ '+yen(1000)+'</button></section>')
+   if($('#canals'))$('#canals').onclick=()=>{
+    if(s.roll||s.builder||s.cash<1000||!confirm('1,000金貨を支払い、両運河を開通しますか？'))return
+    s.builder=s.pid;s.cash-=1000;modal.close();refresh();save();msg('運河が開通！ 全員が近道を使えます')
+   }
+  }
+ }
  if(best&&red(best)&&safe){
   $('#suggest').insertAdjacentHTML('afterend','<button id="detour">赤を避ける</button>')
   $('#detour').onclick=()=>choose(safe)
@@ -144,7 +166,7 @@ $('#help').onclick=()=>{
 $('#menu').onclick=()=>$('#fan').hidden=!$('#fan').hidden
 $('#config').onclick=()=>{
  let select=(id,title,list,v)=>'<label>'+title+'<select id="'+id+'">'+list.map(q=>{let [a,b]=Array.isArray(q)?q:[q,q];return '<option value="'+a+'" '+(a===v?'selected':'')+'>'+b+'</option>'}).join('')+'</select></label>'
- panel('設定・デバッグ　V004.2',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...cities])],s.at)+select('end','目的地',cities,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><button id="profiles">名前とカラー</button><button id="mode">人数選択</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
+ panel('設定・デバッグ　V004.3',select('fix','出目固定',[[0,'ランダム'],1,2,3,4,5,6],s.fix)+select('start','現在地',[...new Set([s.at,...places])],s.at)+select('end','目的地',places,s.goal)+select('speed','演出速度',[[1,'通常'],[.5,'高速'],[0,'瞬間']],s.speed)+select('quality','画質',[[1,'標準'],[0,'軽量']],s.quality)+select('sound','効果音',[[1,'あり'],[0,'なし']],s.sound)+select('zoom','自動ズーム',[[1,'あり'],[0,'なし']],s.zoom)+'<small>地点か固定値の変更で手番の出目を解除します。</small><div id="hint"></div><button id="apply">適用</button><button id="reset">最初から</button><button id="profiles">名前とカラー</button><button id="mode">人数選択</button><hr><button id="out">保存を書き出す</button><button id="load">読み込む</button><input id="file" type="file" hidden accept=".json"><p>左上で現在地、上中央で目的地へ。地図をドラッグ・ピンチできます。経路上の点がない交差は乗換不可。</p>')
  function apply(){modal.close();refresh();resize();if(selected)fit(selected);save()}
  $('#apply').onclick=()=>{let a=$('#start').value,b=$('#end').value,f=+$('#fix').value;if(a===b||s.other?.at===b){$('#hint').textContent='プレイヤーのいない目的地を指定してください';return}
  if(a!==s.at||b!==s.goal||f!==s.fix)Object.assign(s,{at:a,goal:b,leg:a!==s.at||b!==s.goal?distances(a)[b]:s.leg??0,fix:f,roll:0,to:'',index:0,ride:'陸'})
@@ -177,9 +199,92 @@ if(drag){x=(dx(x-u/z)%W+W)%W;x=dx(x);y=clamp(y-v/(1.2*z),-80,80);draw()}}
 c.onpointercancel=e=>pointers.delete(e.pointerId)
 c.onpointerup=e=>{if(!pointers.delete(e.pointerId)||drag||busy)return
 let best=25,id
-for(let n of Object.values(nodes)){let [a,b]=pos(n),l=Math.hypot(e.offsetX-a,e.offsetY-b);if(l<best){best=l;id=n.id}}
+for(let n of Object.values(nodes)){if(!(n.id in live))continue;let [a,b]=pos(n),l=Math.hypot(e.offsetX-a,e.offsetY-b);if(l<best){best=l;id=n.id}}
 if(!id)return
 if(opts.has(id))choose(id);else{focus(id);msg(id+'　'+(s.roll?'この出目では停まれません':'目的地まで '+d[id]+'マス'))}}
+const spans={10:[1,1,1,1,1,2,3],30:[3,4,4,3,4,5,7],50:[5,7,7,5,6,8,12],100:[8,12,14,10,12,18,26]}
+const hamlets='岩陰村 石刃村 泉の村 鹿の村 麦の村 大河村 柳の村 陶土村 塩の村 渡し村 葦の村 羊の村 砂丘村 棗の村 水鳥村 入江村'.split(' ')
+const hubs=['ニネヴェ','バビロン','ウルク','ウル']
+const hubsOf=i=>hubs[(i>>3)*2+(i%4>>1)]
+const worldCities=cities.slice(),baseCount=edges.length
+const seaEra=['大航海','馬車','帆船','帆船','香辛料園 港の倉庫 造船所']
+const periods=[epochs[0],epochs[1],epochs[2],seaEra,['産業革命',...epochs[3].slice(1)],epochs[4],['宇宙開発',...epochs[5].slice(1)]]
+const news=['大河村から出発。川沿いは丸木舟で進めます。','16集落が4都市に統合。ペルシャ湾の沿岸航路が開通！','地中海と東アジアの近海航路が開通！','大西洋とインド洋を横断する航路が開通！','スエズとパナマの近道が開通！','航空路が開通。大陸間をひとっ飛び！','軌道輸送で大陸間を短縮！']
+function makeNetwork(){
+ for(let [i,v] of hamlets.entries()){
+  add(v,44+(i%4)*.57+(i>>2)*.14,-34+(i>>2)*.52+Math.sin(i*3)*.085)
+  stock.push(['麦農場','狩猟小屋','石工房']);zone[v]='大河流域'
+ }
+ for(let [i,h] of hubs.entries()){add(h,[43.15,44.42,45.64,46.1][i],-[36.36,32.54,31.32,30.96][i]);zone[h]='メソポタミア'}
+ function link(a,b,code,stage){
+  const from=edges.length;path(a,b,code)
+  for(let j=from;j<edges.length;j++)edges[j].open=stage
+ }
+ hamlets.forEach((v,i)=>{
+  if(i%4!==3)link(v,hamlets[i+1],i===5?'陸5':'陸3',0)
+  if(i<12)link(v,hamlets[i+4],i%4===2?'海4':'陸4',0)
+ })
+ const rows=[[],['ニネヴェ 陸5 バビロン 陸4 ウルク 陸3 ウル 海6 ドバイ 陸8 デリー','ニネヴェ 陸8 カイロ 陸9 バビロン','ウルク 陸6 ドバイ'],
+ ['ニネヴェ 陸6 イスタンブール','デリー 陸8 バンコク','北京 陸5 ソウル','上海 海5 福岡'],
+ ['リスボン 海11 ニューヨーク','シンガポール 海10 ドバイ','ジャカルタ 海8 パース','シドニー 海6 オークランド','リマ 海8 サンフランシスコ'],
+ ['アテネ 海5 ドバイ','マイアミ 海5 リマ'],[],['東京 空5 ニューヨーク','パリ 空4 シドニー']]
+ rows.forEach((lines,i)=>lines.forEach(row=>{const q=row.split(' ');for(let j=0;j<q.length-1;j+=2)link(q[j],q[j+2],q[j+1],i)}))
+}
+let live,roads,places,network=-9
+function activate(a){
+ const stage=a.years?a.stage:-1
+ const early=stage===3&&!!a.builder,code=early?30:stage
+ if(network===code)return
+ network=code
+ for(const n of Object.values(nodes))n.links=[]
+ roads=edges.filter((e,i)=>i<baseCount?stage<0||stage>=2&&(e.mode==='陸'||e.mode==='海'&&stage>=((i>=edgesOcean)?3:2)||e.mode==='空'&&stage>=5):stage===0?e.open===0:stage>0&&e.open>0&&e.open<=(early?4:stage))
+ for(const e of roads){nodes[e.a].links.push(e.b);nodes[e.b].links.push(e.a)}
+ live=distances(stage<0?'東京':stage===0?hamlets[5]:hubs[0])
+ places=cities.filter(c=>c in live)
+ roads=roads.filter(e=>e.a in live)
+}
+const edgesOcean=edges.findIndex(e=>e.a==='リスボン'&&e.mode==='海')
+makeNetwork()
+function target(a,exclude){
+ const dist=distances(a),pool=places.filter(v=>v!==a&&v!==exclude)
+ const close=pool.filter(v=>dist[v]>=6&&dist[v]<=(s.stage===0?18:49)&&!s.history.slice(-4).includes(v))
+ const far=close.filter(v=>!hubs.includes(v)&&zone[v]!==zone[a])
+ return pick(far.length&&Math.random()<.72?far:close.length?close:pool)
+}
+function advance(){
+ if(!s.years)return
+ const year=s.turn/12
+ if(year===s.years)s.finished=true
+ if(s.stage===6||year!==spans[s.years].slice(0,s.stage+1).reduce((x,y)=>x+y))return
+ if(!s.stage){
+  const merge=id=>{
+   const v=hamlets.includes(id)?id:hamlets.slice().sort((a,b)=>distances(id)[a]-distances(id)[b])[0]
+   return hubsOf(hamlets.indexOf(v))
+  }
+  for(const p of [s,s.other].filter(Boolean)){p.at=merge(p.at);p.ride='陸'}
+  s.goal=merge(s.goal)
+ }
+ s.stage++;activate(s)
+ if([s.at,s.other?.at].includes(s.goal))s.goal=target(s.at,s.other?.at)
+ s.leg=distances(s.at)[s.goal]
+ s.opening=true
+}
+function initJourney(){
+ s.chronicle=true;s.years=+$('#years').value;s.stage=0
+ s.at=hamlets[5];if(s.other)s.other.at=s.at
+ s.goal=hamlets[6];s.leg=5;activate(s)
+}
+function regular(k){return k!==216&&k!==217}
+function district(k){return hamlets[Math.floor((k-219)/3)]}
+function villageArt(a,b,size){
+ g.save();g.translate(a,b);g.scale(size/60,size/60)
+ for(const [x,y] of [[-12,-8],[11,-3],[-4,6]]){
+ g.fillStyle='#44291066';g.beginPath();g.ellipse(x,y,14,4,0,0,7);g.fill()
+ g.fillStyle='#b47d42';g.fillRect(x-9,y-9,18,10);g.fillStyle='#422e1d';g.fillRect(x-2,y-7,5,8)
+ g.fillStyle='#f1c37b';g.beginPath();g.moveTo(x-13,y-8);g.lineTo(x,y-21);g.lineTo(x+13,y-8);g.closePath();g.fill();g.strokeStyle='#684623';g.lineWidth=1;g.stroke()
+ }g.restore()
+}
+
 $('#cards').onclick=cards;window.onresize=resize;refresh();resize();startScreen()
 
 async function showDice(values){
