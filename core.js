@@ -102,6 +102,27 @@ for(const row of [
 function distances(start){let d={[start]:0},q=[start];for(let id of q)for(let v of nodes[id].links)if(d[v]===undefined){d[v]=d[id]+1;q.push(v)}return d}
 function routes(start,n){
  let res=new Map()
+ // One representative per directed edge at each depth covers every reachable endpoint.
+ if(n>12&&n<=48&&Number.isInteger(n)&&nodes[start]){
+  let layer=[[start]]
+  for(let k=0;k<n;k++){
+   const next=new Map()
+   for(const path of layer){
+    const v=path.at(-1),links=nodes[v].links
+    for(const u of links)if(u!==path.at(-2)||links.length===1){
+     const id=v+'|'+u
+     if(!next.has(id))next.set(id,path.concat(u))
+    }
+   }
+   layer=[...next.values()]
+  }
+  for(const path of layer){
+   const v=path.at(-1)
+   if(!res.has(v))res.set(v,[])
+   res.get(v).push(path)
+  }
+  return res
+ }
  function step(route,k){let v=route.at(-1),links=nodes[v].links
  if(!k){if(!res.has(v))res.set(v,[]);res.get(v).push(route);return}
  for(let next of links)if(next!==route.at(-2)||links.length===1)step([...route,next],k-1)}
