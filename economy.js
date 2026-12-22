@@ -591,7 +591,7 @@ function duoOK(a){
  return typeof o.at==='string'&&Object.hasOwn(nodes,o.at)&&o.at!==a.goal&&hand(o.hand)&&Number.isSafeInteger(o.hits)&&o.hits>=0&&['陸','海','空'].includes(o.ride)&&moneyOK({...a,owned:o.owned,cash:o.cash,stop:null})&&!Object.keys(o.owned).some(k=>a.owned[k])
 }
 function startScreen(){
- panel('WORLD CHRONICLE　V004.4','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 名前と色を選べます</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
+ panel('WORLD CHRONICLE　V004.4.1','<div class="startGame"><strong>だれと旅する？</strong><button id="solo">1人で遊ぶ<small>自分のペースで世界を巡る</small></button><button id="pair">2人で対戦<small>1台を交代で使う ・ 名前と色を選べます</small></button><small>それぞれ別に自動保存。前の版のデータは1人用の設定から読み込めます。</small></div>')
  $('#close').hidden=true
  for(const two of [false,true])$(two?'#pair':'#solo').onclick=()=>{
   let k=two?'wc004pair':'wc004'
